@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Check, Play } from "lucide-react";
 import type { Item, Person } from "./types";
 import "./review.css";
@@ -9,34 +9,21 @@ export function Review({
 	person,
 	base,
 	media,
+	suggestions,
 	close,
 	refresh,
 }: {
 	person: Person;
 	base: string;
 	media: Item[];
+	suggestions?: Set<string>;
 	close: () => void;
 	refresh: () => void;
 }) {
-	const [suggestions, setSuggestions] = useState<string[]>();
 	const [selected, setSelected] = useState<string[]>([]);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState("");
 	const untagged = media.filter((m) => m.state === "ready" && !m.people.includes(person.id));
-
-	useEffect(() => {
-		const controller = new AbortController();
-		const { signal } = controller;
-		fetch(base + "suggest/" + person.id, { signal })
-			.then(async (response) => {
-				const ids = response.ok && (await response.json()).ids;
-				if (!signal.aborted) setSuggestions(Array.isArray(ids) ? ids : []);
-			})
-			.catch(() => {
-				if (!signal.aborted) setSuggestions([]);
-			});
-		return () => controller.abort();
-	}, [base, person.id]);
 
 	// suggestions set the order only. recheck selections against the latest gallery as it refreshes.
 	const remaining = new Map(untagged.map((m) => [m.id, m]));

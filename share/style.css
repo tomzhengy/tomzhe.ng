@@ -433,6 +433,7 @@ input:not([type="file"], [type="checkbox"]) {
 	width: 100%;
 	-webkit-tap-highlight-color: transparent;
 }
+.grid .suggested,
 .grid time {
 	position: absolute;
 	bottom: 10px;
@@ -666,6 +667,7 @@ footer .button {
 	.grid {
 		margin: 0 -4vw;
 	}
+	.grid .suggested,
 	.grid time {
 		bottom: 4px;
 		right: 4px;

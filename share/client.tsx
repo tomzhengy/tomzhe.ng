@@ -493,6 +493,41 @@ function MergePeople({
 
 const mediaFilters = [["all", "All"], ["photo", "Stills"], ["video", "Videos"]] as const;
 
+function useSuggestions(filter: string[], media: Item[]) {
+	const [matches, setMatches] = useState(new Map<string, Set<string>>());
+	const people = filter.join(",");
+	// refresh when new stills or tags arrive, without rescanning on every poll.
+	const revision = people && media
+		.filter((item) => item.kind === "photo" && item.state === "ready")
+		.map((item) => item.id + ":" + item.people.join(","))
+		.join("/");
+	useEffect(() => {
+		if (!people) {
+			setMatches(new Map());
+			return;
+		}
+		const controller = new AbortController();
+		const { signal } = controller;
+		async function load() {
+			// keep the scanner bounded even when several people are selected.
+			for (const id of people.split(",")) {
+				let ids: string[] = [];
+				try {
+					const response = await fetch(base + "suggest/" + id, { signal });
+					if (response.ok) ids = (await response.json()).ids;
+				} catch {
+					// confirmed tags still work when suggestions are unavailable.
+				}
+				if (signal.aborted) return;
+				setMatches((current) => new Map(current).set(id, new Set(ids)));
+			}
+		}
+		void load();
+		return () => controller.abort();
+	}, [people, revision]);
+	return matches;
+}
+
 function Trip({ gallery }: { gallery: Gallery }) {
 	const [album, setAlbum] = useState<Album>();
 	const [share, setShare] = useState(false),
@@ -572,10 +607,12 @@ function Trip({ gallery }: { gallery: Gallery }) {
 					(failed.length > 3 ? " and " + (failed.length - 3) + " more" : ""),
 			);
 	}
+	const suggestions = useSuggestions(gallery.invite ? filter : [], media);
+	const looking = gallery.invite && kind !== "video" && filter.some((id) => !suggestions.has(id));
 	const list = media.filter(
 		(m) =>
 			(kind === "all" || m.kind === kind) &&
-			filter.every((id) => m.people.includes(id)),
+			filter.every((id) => m.people.includes(id) || suggestions.get(id)?.has(m.id)),
 	);
 	const photos = media.filter((m) => m.kind === "photo").length;
 	const selected = filter.length === 1 && album?.people.find((p) => p.id === filter[0]);
@@ -662,7 +699,7 @@ function Trip({ gallery }: { gallery: Gallery }) {
 								{label}
 							</button>
 						))}
-						{gallery.faces === 1 && pending && <small>Finding faces…</small>}
+						{gallery.faces === 1 && (pending || looking) && <small>Finding faces…</small>}
 						{gallery.invite && album && album.people.length > 1 && (
 							<button className="merge" onClick={() => setMerging(true)}>Merge people</button>
 						)}
@@ -691,8 +728,8 @@ function Trip({ gallery }: { gallery: Gallery }) {
 						</div>
 					)}
 					{gallery.invite && selected && media.some((m) => m.state === "ready" && !m.people.includes(selected.id)) && (
-						<button className="find-person" onClick={() => setReview(selected)}>
-							<Plus /> Find more of {selected.name}
+						<button className="tag-person" onClick={() => setReview(selected)}>
+							<Plus /> Tag {selected.name}
 						</button>
 					)}
 					{media.some((m) => m.scanned === -1) && <p>Some faces couldn’t be processed.</p>}
@@ -701,6 +738,7 @@ function Trip({ gallery }: { gallery: Gallery }) {
 							<button
 								key={m.id}
 								aria-label={m.name}
+								aria-description={filter.some((id) => !m.people.includes(id)) ? "Suggested" : undefined}
 								onPointerEnter={(event) => {
 									if (event.pointerType === "mouse") preloadPhoto(m);
 								}}
@@ -724,6 +762,9 @@ function Trip({ gallery }: { gallery: Gallery }) {
 										<ImageOff /> No preview
 									</span>
 								)}
+								{filter.some((id) => !m.people.includes(id)) && (
+									<span className="suggested">Suggested</span>
+								)}
 								{m.duration !== null && (
 									<time>
 										<Play />
@@ -733,17 +774,18 @@ function Trip({ gallery }: { gallery: Gallery }) {
 							</button>
 						))}
 					</div>
-					{!list.length && <p>No matches. Try fewer filters.</p>}
+					{!list.length && !looking && <p>No matches. Try fewer filters.</p>}
 				</>
 			)}
 			{view && !!list.length && <Viewer start={view} items={list} close={() => setView("")} />}
 			{share && <Invite gallery={gallery} close={() => setShare(false)} />}
 			{review && (
-				<Modal title={"Find " + review.name} close={() => setReview(undefined)}>
+				<Modal title={"Tag " + review.name} close={() => setReview(undefined)}>
 					<Review
 						person={review}
 						base={base}
 						media={media}
+						suggestions={suggestions.get(review.id)}
 						close={() => setReview(undefined)}
 						refresh={() => void refresh()}
 					/>
