@@ -1,6 +1,6 @@
 import { appendFileSync, statSync, truncateSync } from "node:fs";
 import { archive } from "./archive";
-import { db, ownerKey, canWrite, available, path, token, processQueue, scanQueue } from "./data";
+import { db, ownerKey, canWrite, available, path, token, processQueue, scanQueue, mergePeople } from "./data";
 import type { Item, Gallery } from "./types";
 
 const port = Number(process.env.PORT || 8797);
@@ -171,6 +171,11 @@ async function handle(req: Request) {
 				db.run("update galleries set invite=? where id=?", [token(), gid]);
 				db.run("delete from members where gid=?", [gid]);
 			})();
+			return json({ ok: true });
+		}
+		if (action === "merge" && id && user.owner && gallery.faces) {
+			if (typeof body.duplicate !== "string" || !mergePeople(gid, id, body.duplicate))
+				fail("Choose two different people in this gallery.", 400);
 			return json({ ok: true });
 		}
 		if (action === "rename" && id) {

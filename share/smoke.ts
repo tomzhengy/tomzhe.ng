@@ -1,4 +1,5 @@
 import { chromium, expect } from "@playwright/test";
+import { Database } from "bun:sqlite";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -176,6 +177,41 @@ try {
 		expect((await (await guest.request.get(api + "original/" + id)).body()).length).toBe(
 			block.length + 10,
 		);
+		// simulate two face groups with overlapping tags and a third in another gallery.
+		const db = new Database(join(tmp, "share.sqlite"));
+		const gid = guest.url().split("/g/")[1];
+		const photoId = photo.id;
+		const videoId = album.media.find((item: { kind: string }) => item.kind === "video").id;
+		for (const [id, name, gallery] of [
+			["keep", "Casey", gid], ["copy", "Duplicate", gid], ["outside", "Other", other.id],
+		]) {
+			await Bun.write(join(tmp, id + ".jpg"), Bun.file(join(tmp, photoId + ".thumb")));
+			db.run("insert into people values(?,?,?,?,?)", [id, gallery, name, id + ".jpg", "[1,0]"]);
+		}
+		db.run("insert into tags values(?, 'keep'), (?, 'copy'), (?, 'copy')", [photoId, photoId, videoId]);
+		const merge = api + "merge/keep";
+		expect((await post(merge, { duplicate: "copy" })).status()).toBe(404);
+		for (const duplicate of ["keep", "outside", "missing"]) {
+			const response = await admin.request.post(merge, { headers: { Origin: host }, data: { duplicate } });
+			expect(response.status()).toBe(400);
+		}
+		await admin.reload();
+		await admin.getByRole("button", { name: "Duplicate", exact: true }).click();
+		await admin.getByText("Merge people", { exact: true }).click();
+		const dialog = admin.getByRole("dialog");
+		await dialog.getByRole("button", { name: "Casey" }).click();
+		await dialog.getByRole("button", { name: "Duplicate" }).click();
+		await snap(admin, "merge");
+		await dialog.getByText("Confirm merge").click();
+		await expect(admin.getByLabel("Rename Duplicate")).toHaveCount(0);
+		await expect(admin.getByRole("button", { name: "Casey", exact: true })).toHaveAttribute("aria-pressed", "true");
+		await expect(admin.locator(".grid img")).toHaveCount(2);
+		expect(db.query("select count(*) n from tags where person='keep'").get()).toEqual({ n: 2 });
+		expect(db.query("select person from face_examples where id='copy'").get()).toEqual({ person: "keep" });
+		expect(db.query("select name from people where id='outside'").get()).toEqual({ name: "Other" });
+		db.close();
+		await admin.getByText("Clear", { exact: true }).click();
+		await admin.getByRole("button", { name: "Share" }).click();
 		await admin.getByText("Reset access").click();
 		await admin.getByText("Remove guests and replace link").click();
 		await admin.locator(".grid img").first().waitFor();

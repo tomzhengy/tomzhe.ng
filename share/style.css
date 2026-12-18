@@ -352,7 +352,8 @@ input:not([type="file"], [type="checkbox"]) {
 	align-items: center;
 }
 .filters {
-	gap: 26px;
+	flex-wrap: wrap;
+	gap: 0 26px;
 	margin-bottom: 20px;
 	border-bottom: 1px solid var(--line);
 }
@@ -365,8 +366,34 @@ input:not([type="file"], [type="checkbox"]) {
 	border-color: var(--terra);
 	color: var(--ink);
 }
-.filters small {
+.filters small,
+.filters .merge {
 	margin-left: auto;
+}
+.merge-options {
+	display: grid;
+	gap: 6px;
+	max-height: 42dvh;
+	overflow: auto;
+	margin-top: 18px;
+}
+.merge-options button {
+	justify-content: flex-start;
+	border: 1px solid var(--line);
+	padding-right: 12px;
+	text-align: left;
+}
+.merge-options img {
+	width: 54px;
+	height: 54px;
+}
+.merge-options span {
+	flex: 1;
+	overflow-wrap: anywhere;
+}
+.merge-options button[aria-pressed="true"] {
+	background: var(--shade);
+	border-color: var(--terra);
 }
 .people {
 	gap: 10px;
@@ -612,7 +639,7 @@ footer .button {
 		background-position: 62% center;
 	}
 	.filters {
-		gap: 18px;
+		gap: 0 18px;
 	}
 	.filters small {
 		font-size: 9px;

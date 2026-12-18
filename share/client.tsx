@@ -431,12 +431,68 @@ async function upload(file: File, progress: (n: number) => void) {
 		}
 	}
 }
+function MergePeople({
+	people, close, merged,
+}: {
+	people: Person[];
+	close: () => void;
+	merged: (keep: string, duplicate: string) => void;
+}) {
+	const [selected, select] = useState<string[]>([]);
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState("");
+	const [keep, duplicate] = selected.map((id) => people.find((p) => p.id === id));
+	async function merge() {
+		if (!keep || !duplicate || busy) return;
+		setBusy(true);
+		try {
+			await api(base + "merge/" + keep.id, { duplicate: duplicate.id });
+			merged(keep.id, duplicate.id);
+		} catch (err) {
+			setError(message(err));
+			select([]);
+			setBusy(false);
+		}
+	}
+	return (
+		<Modal title="Merge people" close={close}>
+			<p>Choose the face to keep, then its duplicate.</p>
+			<div className="merge-options">
+				{people.map((p) => (
+					<button
+						key={p.id}
+						aria-pressed={selected.includes(p.id)}
+						disabled={busy}
+						onClick={() => {
+							setError("");
+							select(selected.includes(p.id)
+								? selected.filter((id) => id !== p.id)
+								: [...selected.slice(0, 1), p.id]);
+						}}
+					>
+						<img loading="lazy" src={base + "face/" + p.id} alt="" />
+						<span>{p.name}</span>
+						{p === keep ? <small>Keep</small> : p === duplicate && <Check />}
+					</button>
+				))}
+			</div>
+			{error && <p role="alert">{error}</p>}
+			{keep && duplicate && (
+				<>
+					<p>Merge {duplicate.name} into {keep.name}? This can’t be undone.</p>
+					<button className="primary" disabled={busy} onClick={merge}>Confirm merge</button>
+				</>
+			)}
+		</Modal>
+	);
+}
 function Trip({ gallery }: { gallery: Gallery }) {
 	const [album, setAlbum] = useState<Album>();
 	const [share, setShare] = useState(false),
 		[view, setView] = useState(""),
 		[kind, setKind] = useState("All");
 	const [filter, setFilter] = useState<string[]>([]),
+		[merging, setMerging] = useState(false),
 		[edit, setEdit] = useState<Person>();
 	const [status, setStatus] = useState(""),
 		[error, setError] = useState(""),
@@ -447,7 +503,10 @@ function Trip({ gallery }: { gallery: Gallery }) {
 		const n = ++ticket.current;
 		try {
 			const result = await api<Album>(base + "list");
-			if (n === ticket.current) setAlbum(result);
+			if (n === ticket.current) {
+				setAlbum(result);
+				setFilter((ids) => ids.filter((id) => result.people.some((p) => p.id === id)));
+			}
 		} catch (e) {
 			if (n === ticket.current) {
 				setError(message(e));
@@ -595,6 +654,9 @@ function Trip({ gallery }: { gallery: Gallery }) {
 							</button>
 						))}
 						{gallery.faces === 1 && pending && <small>Finding faces…</small>}
+						{gallery.invite && album && album.people.length > 1 && (
+							<button className="merge" onClick={() => setMerging(true)}>Merge people</button>
+						)}
 					</div>
 					{!!album?.people.length && (
 						<div className="people">
@@ -662,6 +724,17 @@ function Trip({ gallery }: { gallery: Gallery }) {
 			)}
 			{view && !!list.length && <Viewer start={view} items={list} close={() => setView("")} />}
 			{share && <Invite gallery={gallery} close={() => setShare(false)} />}
+			{merging && album && (
+				<MergePeople
+					people={album.people}
+					close={() => setMerging(false)}
+					merged={(keep, duplicate) => {
+						setMerging(false);
+						setFilter((ids) => [...new Set(ids.map((id) => id === duplicate ? keep : id))]);
+						void refresh();
+					}}
+				/>
+			)}
 			{edit && (
 				<Modal title="Name this person" close={() => setEdit(undefined)}>
 					<form

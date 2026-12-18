@@ -33,8 +33,33 @@ name text,kind text,size integer,received integer default 0,state text default '
 duration real,scanned integer default 0,updated integer);
 create index if not exists by_gallery on media(gid,state,taken);
 create table if not exists people(id text primary key,gid text references galleries,name text,file text,embedding text);
+create table if not exists face_examples(id text primary key,person text references people,embedding text);
 create table if not exists tags(media text references media,person text references people,primary key(media,person));
 `);
+export function mergePeople(gid: string, keep: string, duplicate: string) {
+	if (keep === duplicate) return false;
+	const removed = db.transaction(() => {
+		const find = db.query<{ file: string }, [string, string]>(
+			"select file from people where gid=? and id=?",
+		);
+		const source = find.get(gid, duplicate);
+		if (!source || !find.get(gid, keep)) return;
+		// keep each viewpoint as a separate match candidate for future uploads.
+		db.run("update face_examples set person=? where person=?", [keep, duplicate]);
+		db.run("insert into face_examples select id,?,embedding from people where id=?", [keep, duplicate]);
+		db.run("insert or ignore into tags select media,? from tags where person=?", [keep, duplicate]);
+		db.run("delete from tags where person=?", [duplicate]);
+		db.run("delete from people where id=?", [duplicate]);
+		return source.file;
+	})();
+	if (!removed) return false;
+	try {
+		rmSync(path(removed), { force: true });
+	} catch (error) {
+		console.error("could not remove duplicate face thumbnail", error);
+	}
+	return true;
+}
 export function available(gid: string) {
 	const disk = statfsSync(root);
 	const { reserved, used, total } = db
@@ -112,20 +137,30 @@ export async function scanQueue() {
 			try {
 				const faces = await detectFaces(path(id + ".preview"), kind, root);
 				const people = db
-					.query<{ id: string; embedding: string }, [string]>(
-						"select id,embedding from people where gid=?",
+					.query<{ id: string; embedding: string; name: string }, [string]>(
+						"select id,embedding,name from people where gid=?",
 					)
-					.all(gid)
-					.map((p) => ({ id: p.id, embedding: JSON.parse(p.embedding) }));
-				const matches = clusterFaces(faces, people);
+					.all(gid);
+				const examples = db
+					.query<{ id: string; person: string; embedding: string }, [string]>(
+						"select e.* from face_examples e join people p on p.id=e.person where p.gid=?",
+					)
+					.all(gid);
+				const owners = new Map(examples.map((e) => [e.id, e.person]));
+				const matches = clusterFaces(faces, [...people, ...examples].map((p) => ({
+					id: p.id, embedding: JSON.parse(p.embedding),
+				})));
 				db.transaction(() => {
 					let n = people.length;
+					const names = new Set(people.map((p) => p.name));
 					for (const { personId, file, embedding } of matches) {
 						const pid = personId ?? token();
 						if (personId) {
-							db.run("update people set embedding=? where id=?", [JSON.stringify(embedding), pid]);
+							const table = owners.has(pid) ? "face_examples" : "people";
+							db.run(`update ${table} set embedding=? where id=?`, [JSON.stringify(embedding), pid]);
 							rmSync(path(file), { force: true });
-						} else
+						} else {
+							while (names.has("Person " + (n + 1))) n++;
 							db.run("insert into people values(?,?,?,?,?)", [
 								pid,
 								gid,
@@ -133,7 +168,8 @@ export async function scanQueue() {
 								file,
 								JSON.stringify(embedding),
 							]);
-						db.run("insert into tags values(?,?)", [id, pid]);
+						}
+						db.run("insert or ignore into tags values(?,?)", [id, owners.get(pid) ?? pid]);
 					}
 					db.run("update media set scanned=1 where id=?", [id]);
 				})();
