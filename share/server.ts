@@ -174,7 +174,7 @@ async function handle(req: Request) {
 				for (const mid of ids) {
 					if (typeof mid !== "string" || !db.query(
 						"select 1 from media where gid=? and id=? and state='ready'",
-					).get(gid, mid)) fail("This photo or video is unavailable", 400);
+					).get(gid, mid)) fail("This still or video is unavailable", 400);
 					db.run("insert or ignore into tags values(?,?)", [mid, id]);
 				}
 			})();

@@ -50,7 +50,9 @@ export function Review({
 		}
 	}
 	const ids = chosen.map((m) => m.id);
-	const noun = chosen.every((m) => m.kind === chosen[0].kind) ? chosen[0]?.kind : "item";
+	const noun = chosen.every((m) => m.kind === chosen[0].kind)
+		? chosen[0]?.kind === "photo" ? "still" : "video"
+		: "item";
 
 	function toggle(id: string) {
 		setError("");
@@ -111,13 +113,13 @@ export function Review({
 		);
 	}
 
-	if (!untagged.length) return <p>No more photos or videos to tag.</p>;
+	if (!untagged.length) return <p>No more stills or videos to tag.</p>;
 	return (
 		<div className="review">
 			<div className="review-scroll">
 				{!suggestions && <p role="status">Looking for suggestions…</p>}
 				{group("Suggestions", suggested)}
-				{group(suggested.length ? "Other photos and videos" : "Photos and videos", [
+				{group(suggested.length ? "Other stills and videos" : "Stills and videos", [
 					...remaining.values(),
 				])}
 			</div>
@@ -127,7 +129,7 @@ export function Review({
 					? "Saving…"
 					: ids.length
 						? `Tag ${person.name} in ${ids.length} ${noun}${ids.length === 1 ? "" : "s"}`
-						: "Select photos or videos"}
+						: "Select stills or videos"}
 			</button>
 		</div>
 	);

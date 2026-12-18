@@ -187,11 +187,12 @@ try {
 		const gid = guest.url().split("/g/")[1];
 		const photoId = photo.id;
 		const videoId = album.media.find((item: { kind: string }) => item.kind === "video").id;
+		const embedding = JSON.stringify([1, ...Array(127).fill(0)]);
 		for (const [id, name, gallery] of [
 			["keep", "Casey", gid], ["copy", "Duplicate", gid], ["outside", "Other", other.id],
 		]) {
 			await Bun.write(join(tmp, id + ".jpg"), Bun.file(join(tmp, photoId + ".thumb")));
-			db.run("insert into people values(?,?,?,?,?)", [id, gallery, name, id + ".jpg", "[1,0]"]);
+			db.run("insert into people values(?,?,?,?,?)", [id, gallery, name, id + ".jpg", embedding]);
 		}
 		db.run("insert into tags values(?, 'keep'), (?, 'copy'), (?, 'copy')", [photoId, photoId, videoId]);
 		const merge = api + "merge/keep";
