@@ -7,9 +7,13 @@ import { processMedia, diskReserve } from "./media";
 import { clusterFaces, detectFaces } from "./faces";
 import type { Item } from "./types";
 
-export const root = resolve(
-	process.env.SHARE_DATA || join(homedir(), "Library/Application Support/tom-share"),
-);
+const limit = Number(process.env.SHARE_LIMIT_BYTES ?? 10e9);
+if (!Number.isSafeInteger(limit) || limit <= 0) throw Error("invalid gallery storage limit");
+const defaultRoot =
+	process.platform === "darwin"
+		? join(homedir(), "Library/Application Support/tom-share")
+		: join(process.env.XDG_DATA_HOME || join(homedir(), ".local/share"), "tom-share");
+export const root = resolve(process.env.SHARE_DATA || defaultRoot);
 process.umask(0o077);
 mkdirSync(root, { recursive: true, mode: 0o700 });
 export const path = (name: string) => join(root, name);
@@ -44,7 +48,7 @@ export function available(gid: string) {
 		0,
 		Math.floor(
 			Math.min(
-				Number(process.env.SHARE_LIMIT_BYTES || 10e9) - total,
+				limit - total,
 				100e9 - used,
 				(disk.bavail * disk.bsize - diskReserve - reserved) / 1.25,
 			),
