@@ -1,0 +1,680 @@
+import React, { useState, useRef, useEffect } from "react";
+import { createRoot } from "react-dom/client";
+import * as Dialog from "@radix-ui/react-dialog";
+import {
+	ArrowLeft,
+	ArrowUpRight,
+	ArrowRight,
+	ChevronLeft,
+	ChevronRight,
+	Check,
+	Copy,
+	Download,
+	Link2,
+	Sun,
+	Moon,
+	Upload,
+	Plus,
+	X,
+	Play,
+	Pencil,
+	Loader,
+	Images,
+	ImageOff,
+} from "lucide-react";
+import type { Session, Gallery, Album, Item, Person } from "./types";
+import "./style.css";
+
+const temporary = location.hostname.endsWith(".trycloudflare.com");
+let shareOrigin = location.origin;
+const invite = new URLSearchParams(location.hash.slice(1)).get("join");
+const gid = location.pathname.split("/")[2];
+const base = "/api/" + gid + "/";
+const message = (err: unknown) => (err instanceof Error ? err.message : "Please try again");
+const size = (n: number) => (n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.ceil(n / 1e6) + " MB");
+const clock = (s: number) => Math.floor(s / 60) + ":" + String(Math.floor(s) % 60).padStart(2, "0");
+const date = (n: number) =>
+	new Date(n).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+function visit(id: string) {
+	location.replace("/g/" + id);
+}
+async function api<T>(url: string, data?: unknown): Promise<T> {
+	const res = await fetch(
+		url,
+		data === undefined
+			? {}
+			: {
+					method: "POST",
+					headers: {
+						"Content-Type": data instanceof Blob ? "application/octet-stream" : "application/json",
+					},
+					body: data instanceof Blob ? data : JSON.stringify(data),
+				},
+	);
+	const result = await res.json();
+	if (!res.ok) throw Error(result.error || "Please try again");
+	return result;
+}
+function Header({ user }: { user?: Session | null }) {
+	const [light, setLight] = useState(localStorage.theme === "light");
+	useEffect(() => {
+		document.documentElement.classList.toggle("light", light);
+		localStorage.theme = light ? "light" : "dark";
+	}, [light]);
+	return (
+		<header>
+			<a className="brand" href="/">
+				<img src="/mark.svg" alt="" width={26} />
+				Share
+			</a>
+			<nav>
+				{user && <span>{user.name}</span>}
+				<button
+					className="icon"
+					onClick={() => setLight(!light)}
+					aria-label={light ? "Dark mode" : "Light mode"}
+				>
+					{light ? <Moon /> : <Sun />}
+				</button>
+			</nav>
+		</header>
+	);
+}
+function Modal({
+	title,
+	close,
+	children,
+	wide = false,
+}: {
+	title: string;
+	close: () => void;
+	children: React.ReactNode;
+	wide?: boolean;
+}) {
+	return (
+		<Dialog.Root
+			open
+			onOpenChange={(open) => {
+				if (!open) close();
+			}}
+		>
+			<Dialog.Portal>
+				<Dialog.Overlay className="overlay" />
+				<Dialog.Content aria-describedby={undefined} className={wide ? "viewer" : "modal"}>
+					<Dialog.Title className={wide ? "sr" : ""}>{title}</Dialog.Title>
+					<Dialog.Close className="icon close" aria-label="Close">
+						<X />
+					</Dialog.Close>
+					{children}
+				</Dialog.Content>
+			</Dialog.Portal>
+		</Dialog.Root>
+	);
+}
+function Entry({ user }: { user: Session | null }) {
+	const [info, setInfo] = useState<Gallery>();
+	const [error, setError] = useState("");
+	const [busy, setBusy] = useState(false);
+	useEffect(() => {
+		if (invite)
+			api<Gallery>("/api/join", { invite, inspect: true })
+				.then(setInfo)
+				.catch((e) => setError(message(e)));
+	}, []);
+	return (
+		<main className="entry">
+			<div className="picture" />
+			<form
+				onSubmit={async (e) => {
+					e.preventDefault();
+					const val = new FormData(e.currentTarget).get("name")?.toString().trim();
+					setBusy(true);
+					try {
+						if (info) {
+							await api("/api/join", { invite, name: val });
+							visit(info.id);
+						} else {
+							await api("/api/open", { key: val });
+							location.reload();
+						}
+					} catch (err) {
+						setError(message(err));
+						setBusy(false);
+					}
+				}}
+			>
+				<small>{invite ? "Gallery invitation" : "Private galleries"}</small>
+				<h1>{info?.title ?? (invite ? "Invitation" : temporary ? "By invitation" : "Welcome back")}</h1>
+				{invite && info?.faces === 1 && (
+					<p>Faces in photos and videos are grouped within this gallery. Only upload with permission.</p>
+				)}
+				{!invite && (
+					<p>
+						{temporary
+							? "Open the link from your friend to join a gallery."
+							: "Open a friend’s invite link or enter your owner key."}
+					</p>
+				)}
+				{((!invite && !temporary) || info) && (
+					<>
+						{(!info || !user) && (
+							<input
+								aria-label={info ? "Your name" : "Owner key"}
+								placeholder={info ? "Your name" : "Owner key"}
+								name="name"
+								type={info ? "text" : "password"}
+								maxLength={info ? 40 : 80}
+								required
+							/>
+						)}
+						<button disabled={busy} className="primary">
+							{info ? "Join gallery" + (user ? " as " + user.name : "") : "Open galleries"}
+							<ArrowRight />
+						</button>
+					</>
+				)}
+				{error && <p role="alert">{error}</p>}
+			</form>
+		</main>
+	);
+}
+function Library({ user }: { user: Session }) {
+	const [create, setCreate] = useState(false);
+	const [error, setError] = useState("");
+	const [busy, setBusy] = useState(false);
+	return (
+		<main>
+			<div className="title">
+				<h1>Galleries</h1>
+				{user.owner && (
+					<button className="primary" onClick={() => setCreate(true)}>
+						<Plus /> New gallery
+					</button>
+				)}
+			</div>
+			<div className="library">
+				{user.galleries.map((g) => (
+					<a href={"/g/" + g.id} key={g.id}>
+						<div className="cover">
+							{g.cover ? (
+								<img src={"/api/" + g.id + "/thumb/" + g.cover} alt="" />
+							) : g.title.toLowerCase() === "joshua tree" ? (
+								<img src="/desert.webp" alt="" />
+							) : (
+								<Images />
+							)}
+						</div>
+						<div className="between">
+							<h2>{g.title}</h2>
+							<ArrowUpRight />
+						</div>
+						<p>
+							{g.count} {g.count === 1 ? "item" : "items"}
+						</p>
+					</a>
+				))}
+			</div>
+			{!user.galleries.length && (
+				<div className="empty">
+					<Images />
+					<h2>{user.owner ? "Create your first gallery" : "No galleries yet"}</h2>
+				</div>
+			)}
+			{create && (
+				<Modal title="New gallery" close={() => setCreate(false)}>
+					<form
+						onSubmit={async (e) => {
+							e.preventDefault();
+							const data = new FormData(e.currentTarget);
+							setBusy(true);
+							try {
+								visit(
+									(
+										await api<Gallery>("/api/create", {
+											title: data.get("title"),
+											faces: data.has("faces"),
+										})
+									).id,
+								);
+							} catch (err) {
+								setError(message(err));
+								setBusy(false);
+							}
+						}}
+					>
+						<input
+							name="title"
+							aria-label="Gallery name"
+							placeholder="Gallery name"
+							maxLength={60}
+							required
+						/>
+						<label>
+							<input type="checkbox" name="faces" /> Group faces in photos and videos
+						</label>
+						<p>Only enable this with everyone’s permission.</p>
+						{error && <p role="alert">{error}</p>}
+						<button className="primary" disabled={busy}>
+							Create gallery <ArrowRight />
+						</button>
+					</form>
+				</Modal>
+			)}
+		</main>
+	);
+}
+function Invite({ gallery, close }: { gallery: Gallery; close: () => void }) {
+	const [copied, setCopied] = useState(false);
+	const [confirm, setConfirm] = useState(false);
+	const [error, setError] = useState("");
+	const url = shareOrigin + "/#join=" + gallery.invite;
+	return (
+		<Modal title="Share gallery" close={close}>
+			<p>Anyone with the link can join, upload and download originals.</p>
+			{gallery.faces === 1 && <p>Face grouping is on. Ask everyone before uploading.</p>}
+			{shareOrigin.startsWith("http:") && <p>This preview link works on this Mac only.</p>}
+			{shareOrigin.endsWith(".trycloudflare.com") && (
+				<p>This test link expires when the tunnel closes.</p>
+			)}
+			<input readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Invite link" />
+			<button
+				className="primary"
+				onClick={async () => {
+					try {
+						await navigator.clipboard.writeText(url);
+						setCopied(true);
+					} catch {
+						setError("Select the link to copy it manually");
+					}
+				}}
+			>
+				{copied ? <Check /> : <Copy />}
+				{copied ? "Copied" : "Copy link"}
+			</button>
+			{confirm && <p>This removes all guest access. Your photos stay here.</p>}
+			<button
+				className="text"
+				onClick={async () => {
+					if (!confirm) return setConfirm(true);
+					try {
+						await api(base + "reset", {});
+						location.reload();
+					} catch (err) {
+						setError(message(err));
+					}
+				}}
+			>
+				{confirm ? "Remove guests and replace link" : "Reset access"}
+			</button>
+			{error && <p role="alert">{error}</p>}
+		</Modal>
+	);
+}
+function Viewer({ items, start, close }: { items: Item[]; start: string; close: () => void }) {
+	const [id, setId] = useState(start);
+	const index = Math.max(
+		0,
+		items.findIndex((i) => i.id === id),
+	);
+	const item = items[index];
+	const origin = useRef(0);
+	function next(n: number) {
+		setId(items[(index + n + items.length) % items.length].id);
+	}
+	useEffect(() => {
+		const key = (e: KeyboardEvent) => {
+			if (e.target instanceof HTMLVideoElement) return;
+			if (e.key === "ArrowLeft") next(-1);
+			if (e.key === "ArrowRight") next(1);
+		};
+		window.addEventListener("keydown", key);
+		return () => window.removeEventListener("keydown", key);
+	});
+	return (
+		<Modal title={item.name} wide close={close}>
+			<div className="counter">
+				{index + 1} / {items.length}
+			</div>
+			<div
+				className="stage"
+				onTouchStart={(e) => (origin.current = e.touches[0].clientX)}
+				onTouchEnd={(e) => {
+					const diff = e.changedTouches[0].clientX - origin.current;
+					if (Math.abs(diff) > 60) next(diff < 0 ? 1 : -1);
+				}}
+			>
+				{item.state === "ready" ? (
+					item.kind === "photo" ? (
+						<img src={base + "preview/" + item.id} alt={item.name} />
+					) : (
+						<video key={id} src={base + "preview/" + item.id} controls autoPlay playsInline />
+					)
+				) : (
+					<p>
+						{item.state === "pending"
+							? "Preparing preview…"
+							: "Preview unavailable. Download the original below."}
+					</p>
+				)}
+			</div>
+			{items.length > 1 && (
+				<>
+					<button className="icon prev" aria-label="Previous" onClick={() => next(-1)}>
+						<ChevronLeft />
+					</button>
+					<button className="icon next" aria-label="Next" onClick={() => next(1)}>
+						<ChevronRight />
+					</button>
+				</>
+			)}
+			<footer>
+				<div>
+					{item.name}
+					<span>
+						{item.uploader} · {date(item.taken)} · {size(item.size)}
+					</span>
+				</div>
+				<a className="button" download href={base + "original/" + id}>
+					<Download />
+					Original
+				</a>
+			</footer>
+		</Modal>
+	);
+}
+async function upload(file: File, progress: (n: number) => void) {
+	const { id } = await api<{ id: string }>(base + "start", { name: file.name, size: file.size });
+	let offset = 0;
+	while (offset < file.size) {
+		const block = file.slice(offset, offset + 8 * 1024 * 1024);
+		for (let n = 0; ; n++) {
+			try {
+				const { received } = await api<{ received: number }>(
+					base + "chunk/" + id + "?offset=" + offset,
+					block,
+				);
+				offset = received;
+				progress(received);
+				break;
+			} catch (e) {
+				if (n >= 2) throw e;
+				await new Promise((r) => setTimeout(r, 1000 * (n + 1)));
+			}
+		}
+	}
+}
+function Trip({ gallery }: { gallery: Gallery }) {
+	const [album, setAlbum] = useState<Album>();
+	const [share, setShare] = useState(false),
+		[view, setView] = useState(""),
+		[kind, setKind] = useState("All");
+	const [filter, setFilter] = useState<string[]>([]),
+		[edit, setEdit] = useState<Person>();
+	const [status, setStatus] = useState(""),
+		[error, setError] = useState(""),
+		[drag, setDrag] = useState(false);
+	const input = useRef<HTMLInputElement>(null);
+	const ticket = useRef(0);
+	async function refresh() {
+		const n = ++ticket.current;
+		try {
+			const result = await api<Album>(base + "list");
+			if (n === ticket.current) setAlbum(result);
+		} catch (e) {
+			if (n === ticket.current) {
+				setError(message(e));
+				setAlbum(undefined);
+			}
+		}
+	}
+	const media = album?.media ?? [];
+	const pending = media.some(
+		(m) => m.state === "pending" || (gallery.faces && m.state === "ready" && !m.scanned),
+	);
+	useEffect(() => {
+		void refresh();
+	}, []);
+	useEffect(() => {
+		const poll = setInterval(
+			() => {
+				if (!document.hidden) void refresh();
+			},
+			pending ? 2200 : 20000,
+		);
+		return () => clearInterval(poll);
+	}, [pending]);
+	useEffect(() => {
+		if (!status) return;
+		const stop = (e: BeforeUnloadEvent) => {
+			e.preventDefault();
+			e.returnValue = true;
+		};
+		window.addEventListener("beforeunload", stop);
+		return () => window.removeEventListener("beforeunload", stop);
+	}, [status]);
+	async function add(files: File[]) {
+		if (status || !files.length) return;
+		setError("");
+		const failed: string[] = [];
+		setFilter([]);
+		setKind("All");
+		for (const [i, f] of files.entries()) {
+			const progress = (bytes: number) =>
+				setStatus(`Uploading ${i + 1} of ${files.length} · ${Math.floor((bytes / f.size) * 100)}%`);
+			progress(0);
+			try {
+				await upload(f, progress);
+			} catch (err) {
+				failed.push(f.name + " · " + message(err));
+			}
+			if (i % 10 === 0) void refresh();
+		}
+		setStatus("");
+		void refresh();
+		if (failed.length)
+			setError(
+				failed.slice(0, 3).join(" / ") +
+					(failed.length > 3 ? " and " + (failed.length - 3) + " more" : ""),
+			);
+	}
+	const list = media.filter(
+		(m) =>
+			(kind === "All" || m.kind + "s" === kind.toLowerCase()) &&
+			filter.every((id) => m.people.includes(id)),
+	);
+	const photos = media.filter((m) => m.kind === "photo").length;
+	const pick = () => input.current?.click();
+	const empty = !media.length;
+	return (
+		<main
+			className="trip"
+			onDragOver={(e) => {
+				e.preventDefault();
+				setDrag(true);
+			}}
+			onDragLeave={(e) => {
+				if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrag(false);
+			}}
+			onDrop={(e) => {
+				e.preventDefault();
+				setDrag(false);
+				void add(Array.from(e.dataTransfer.files));
+			}}
+		>
+			{drag && <div className="drag">Drop to upload</div>}
+			<a className="back" href="/">
+				<ArrowLeft /> Galleries
+			</a>
+			<div className="title">
+				<div>
+					<h1>{gallery.title}</h1>
+					{album && (
+						<p>
+							{photos} {photos === 1 ? "photo" : "photos"} · {media.length - photos}{" "}
+							{media.length - photos === 1 ? "video" : "videos"} · {size(album.available)} available
+						</p>
+					)}
+				</div>
+				<div className="actions">
+					{gallery.invite && (
+						<button className="button" onClick={() => setShare(true)}>
+							<Link2 /> Share
+						</button>
+					)}
+					{!empty && (
+						<a className="button" href={base + "all.zip"} download>
+							<Download /> Download all
+						</a>
+					)}
+					<button className="primary" disabled={!!status} onClick={pick}>
+						<Upload />
+						Upload
+					</button>
+					<input
+						hidden
+						ref={input}
+						type="file"
+						multiple
+						accept="image/*,video/*,.heic,.heif,.mov,.mkv"
+						onChange={(e) => {
+							void add(Array.from(e.target.files ?? []));
+							e.target.value = "";
+						}}
+					/>
+				</div>
+			</div>
+			{error && <p role="alert">{error}</p>}
+			{status && (
+				<p role="status">
+					<Loader className="spin" />
+					{status}
+				</p>
+			)}
+			{album && empty && (
+				<button
+					className={"first " + (gallery.title.toLowerCase() === "joshua tree" ? "desert" : "")}
+					disabled={!!status}
+					onClick={pick}
+				>
+					<span>
+						<Plus /> Add photos and videos
+					</span>
+				</button>
+			)}
+			{!empty && (
+				<>
+					<div className="filters">
+						{["All", "Photos", "Videos"].map((k) => (
+							<button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>
+								{k}
+							</button>
+						))}
+						{gallery.faces === 1 && pending && <small>Finding faces…</small>}
+					</div>
+					{!!album?.people.length && (
+						<div className="people">
+							{album.people.map((p) => (
+								<div key={p.id} className={filter.includes(p.id) ? "selected" : ""}>
+									<button
+										aria-pressed={filter.includes(p.id)}
+										onClick={() =>
+											setFilter(
+												filter.includes(p.id) ? filter.filter((f) => f !== p.id) : [...filter, p.id],
+											)
+										}
+									>
+										<img loading="lazy" src={base + "face/" + p.id} alt="" />
+										{p.name}
+									</button>
+									<button aria-label={"Rename " + p.name} onClick={() => setEdit(p)}>
+										<Pencil />
+									</button>
+								</div>
+							))}
+							{!!filter.length && <button onClick={() => setFilter([])}>Clear</button>}
+						</div>
+					)}
+					{media.some((m) => m.scanned === -1) && <p>Some faces couldn’t be processed.</p>}
+					<div className="grid">
+						{list.map((m) => (
+							<button key={m.id} aria-label={m.name} onClick={() => setView(m.id)}>
+								{m.state === "ready" ? (
+									<img loading="lazy" src={base + "thumb/" + m.id} alt="" />
+								) : m.state === "pending" ? (
+									<Loader className="spin" />
+								) : (
+									<span>
+										<ImageOff /> No preview
+									</span>
+								)}
+								{m.duration !== null && (
+									<time>
+										<Play />
+										{clock(m.duration)}
+									</time>
+								)}
+							</button>
+						))}
+					</div>
+					{!list.length && <p>No matches. Try fewer filters.</p>}
+				</>
+			)}
+			{view && !!list.length && <Viewer start={view} items={list} close={() => setView("")} />}
+			{share && <Invite gallery={gallery} close={() => setShare(false)} />}
+			{edit && (
+				<Modal title="Name this person" close={() => setEdit(undefined)}>
+					<form
+						onSubmit={async (e) => {
+							const name = new FormData(e.currentTarget).get("name");
+							e.preventDefault();
+							try {
+								await api(base + "rename/" + edit.id, { name });
+								void refresh();
+								setEdit(undefined);
+							} catch (err) {
+								setError(message(err));
+								setEdit(undefined);
+							}
+						}}
+					>
+						<input
+							aria-label="Name"
+							name="name"
+							required
+							maxLength={40}
+							defaultValue={edit.name}
+							onFocus={(e) => e.target.select()}
+						/>
+						<button className="primary">Save</button>
+					</form>
+				</Modal>
+			)}
+		</main>
+	);
+}
+function App() {
+	const [user, setUser] = useState<Session | null>();
+	const [error, setError] = useState("");
+	useEffect(() => {
+		api<Session | null>("/api/session")
+			.then(setUser)
+			.catch((e) => setError(message(e)));
+	}, []);
+	shareOrigin = user?.shareOrigin || location.origin;
+	const gallery = user?.galleries.find((g) => g.id === gid);
+	return (
+		<>
+			<Header user={user} />
+			{error ? (
+				<p role="alert">{error}</p>
+			) : user === undefined ? null : !user || invite ? (
+				<Entry user={user} />
+			) : gallery ? (
+				<Trip gallery={gallery} />
+			) : (
+				<Library user={user} />
+			)}
+		</>
+	);
+}
+createRoot(document.getElementById("root")!).render(<App />);

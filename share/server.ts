@@ -1,0 +1,309 @@
+import { appendFileSync, statSync, truncateSync } from "node:fs";
+import { archive } from "./archive";
+import { db, ownerKey, canWrite, available, path, token, processQueue, scanQueue } from "./data";
+import type { Item, Gallery } from "./types";
+
+const port = Number(process.env.PORT || 8797);
+const publicHost = process.env.SHARE_HOST || "share.tomzhe.ng";
+if (!/^(share\.tomzhe\.ng|[a-z0-9-]+\.trycloudflare\.com)$/.test(publicHost))
+	throw Error("invalid gallery host");
+const origins = new Set([
+	"http://localhost:" + port,
+	"http://127.0.0.1:" + port,
+	"https://" + publicHost,
+]);
+const json = (data: unknown) => Response.json(data);
+function fail(message = "Gallery unavailable", status = 404): never {
+	throw Response.json({ error: message }, { status });
+}
+function label(value: unknown, max = 60) {
+	if (typeof value !== "string" || !value.trim() || value.length > max || /[\p{Cc}]/u.test(value))
+		fail("Check the name and try again", 400);
+	return value.trim().toWellFormed();
+}
+function attachment(name: string) {
+	return (
+		"attachment; filename*=UTF-8''" +
+		encodeURIComponent(name).replace(/['()*]/g, (s) => "%" + s.charCodeAt(0).toString(16))
+	);
+}
+type User = { id: string; name: string; owner: number };
+function login(name: string, owner: boolean, secure: boolean) {
+	const id = token();
+	db.run("insert into users values(?,?,?)", [id, name, Number(owner)]);
+	return {
+		id,
+		response: Response.json(
+			{ ok: true },
+			{
+				headers: {
+					"Set-Cookie":
+						(secure ? "__Host-" : "") +
+						"share=" +
+						id +
+						"; HttpOnly; SameSite=Lax; Max-Age=31536000" +
+						(secure ? "; Secure; Path=/" : "; Path=/api"),
+				},
+			},
+		),
+	};
+}
+function serveFile(req: Request, filename: string, type: string, download?: string) {
+	const f = Bun.file(path(filename));
+	const headers = new Headers({ "Content-Type": type, "Accept-Ranges": "bytes" });
+	if (download) headers.set("Content-Disposition", attachment(download));
+	const range = req.headers.get("range");
+	if (!range) return new Response(f, { headers });
+	const m = /^bytes=(\d*)-(\d*)$/.exec(range);
+	const start = m?.[1] ? Number(m[1]) : Math.max(0, f.size - Number(m?.[2]));
+	const end = m?.[1] && m[2] ? Math.min(Number(m[2]), f.size - 1) : f.size - 1;
+	if (!m || (!m[1] && !m[2]) || start > end || start >= f.size)
+		return new Response(null, { status: 416, headers: { "Content-Range": "bytes */" + f.size } });
+	headers.set("Content-Range", `bytes ${start}-${end}/${f.size}`);
+	return new Response(f.slice(start, end + 1), { status: 206, headers });
+}
+const chunk = 8 * 1024 * 1024;
+async function handle(req: Request) {
+	const url = new URL(req.url);
+	const post = req.method === "POST";
+	const secure = req.headers.get("host") === publicHost;
+	if (!["localhost:" + port, "127.0.0.1:" + port, publicHost].includes(req.headers.get("host") || ""))
+		fail();
+	if (!post && !["GET", "HEAD"].includes(req.method)) fail();
+	if (
+		post &&
+		(!origins.has(req.headers.get("origin") || "") ||
+			new URL(req.headers.get("origin")!).host !== req.headers.get("host"))
+	)
+		fail("Invalid origin", 403);
+	const p = url.pathname;
+	if (!post) {
+		if (p === "/" || /^\/g\/[\w-]+$/.test(p))
+			return new Response(Bun.file(import.meta.dir + "/index.html"));
+		if (p === "/mark.svg" || p === "/desert.webp") return new Response(Bun.file(import.meta.dir + p));
+		if (/^\/(client\.(js|css)|[\w.-]+\.woff2)$/.test(p))
+			return new Response(Bun.file(import.meta.dir + "/dist" + p));
+	}
+	const key = new Bun.CookieMap(req.headers.get("cookie") || "").get(secure ? "__Host-share" : "share");
+	const session = () =>
+		key ? db.query<User, [string]>("select * from users where id=?").get(key) : null;
+	if (post) {
+		const isChunk = p.includes("/chunk/");
+		if (isChunk && !session()) fail("Open your invitation to continue", 401);
+		if (
+			!isChunk &&
+			(!req.headers.get("content-type")?.startsWith("application/json") ||
+				Number(req.headers.get("content-length")) > 4096)
+		)
+			fail("Invalid request", 400);
+	}
+	const bytes = post && p.includes("/chunk/") ? new Uint8Array(await req.arrayBuffer()) : null;
+	const body = post && !bytes ? await req.json().catch(() => null) : {};
+	const user = session();
+	if (!body || typeof body !== "object") fail("Invalid request", 400);
+	if (p === "/api/open" && post) {
+		if (secure && publicHost.endsWith(".trycloudflare.com"))
+			fail("Open your owner dashboard on the Mac", 403);
+		if (body.key !== ownerKey) fail("That key didn’t work", 403);
+		return login("Tom", true, secure).response;
+	}
+	if (p === "/api/join" && post) {
+		const g = db
+			.query<{ id: string; title: string; faces: number }, [string]>(
+				"select id,title,faces from galleries where invite=?",
+			)
+			.get(String(body.invite));
+		if (!g) fail("This invitation is no longer valid");
+		if (body.inspect) return json(g);
+
+		const fresh = user ? null : login(label(body.name, 40), false, secure);
+		const uid = user?.id ?? fresh!.id;
+		if (!user?.owner) db.run("insert or ignore into members values(?,?)", [uid, g.id]);
+		return fresh?.response ?? json({ ok: true });
+	}
+	if (p === "/api/session" && !post) {
+		if (!user) return json(null);
+		const galleries = db
+			.query(
+				`select id,title,faces,case when ? then invite end invite,
+   (select count(*) from media where gid=g.id and state!='uploading') count,
+   (select id from media where gid=g.id and state='ready' order by taken desc limit 1) cover
+   from galleries g where ? or id in (select gid from members where uid=?) order by rowid desc`,
+			)
+			.all(user.owner, user.owner, user.id);
+		return json({
+			name: user.name,
+			owner: !!user.owner,
+			galleries,
+			shareOrigin: process.env.SHARE_HOST ? "https://" + publicHost : undefined,
+		});
+	}
+	if (!user) fail("Open your invitation to continue", 401);
+	if (p === "/api/create" && post && user.owner) {
+		const id = token();
+		db.run("insert into galleries values(?,?,?,?)", [
+			id,
+			label(body.title),
+			token(),
+			Number(body.faces === true),
+		]);
+		return json({ id });
+	}
+	const route = /^\/api\/([\w-]+)\/([a-z.]+)(?:\/([\w-]+))?$/.exec(p);
+	if (!route) fail();
+	const [, gid, action, id] = route;
+	const gallery = db
+		.query<Gallery, [string, number, string]>(
+			"select * from galleries where id=? and (? or exists(select 1 from members where uid=? and gid=galleries.id))",
+		)
+		.get(gid, user.owner, user.id);
+	if (!gallery) fail();
+	if (post) {
+		if (action === "reset" && user.owner) {
+			db.transaction(() => {
+				db.run("update galleries set invite=? where id=?", [token(), gid]);
+				db.run("delete from members where gid=?", [gid]);
+			})();
+			return json({ ok: true });
+		}
+		if (action === "rename" && id) {
+			db.run("update people set name=? where id=? and gid=?", [label(body.name, 40), id, gid]);
+			return json({ ok: true });
+		}
+		if (action === "start") {
+			const name = label(body.name, 255).replace(/[/\\]/g, "_");
+			const kind = /\.(mov|mp4|m4v|webm|mkv)$/i.test(name)
+				? "video"
+				: /\.(jpe?g|png|webp|heic|heif|avif|gif|tiff?)$/i.test(name)
+					? "photo"
+					: null;
+			if (!kind || !Number.isSafeInteger(body.size) || body.size <= 0) fail("Unsupported file", 400);
+
+			if (body.size > available(gid)) fail("Not enough space in this gallery", 507);
+			const file = token(),
+				now = Date.now();
+			db.run("insert into media(id,gid,uid,name,kind,size,taken,updated) values(?,?,?,?,?,?,?,?)", [
+				file,
+				gid,
+				user.id,
+				name,
+				kind,
+				body.size,
+				now,
+				now,
+			]);
+			return json({ id: file });
+		}
+		if (action === "chunk" && id && bytes) {
+			const file = db
+				.query<{ size: number; received: number; state: string }, [string, string, string]>(
+					"select size,received,state from media where id=? and gid=? and uid=?",
+				)
+				.get(id, gid, user.id);
+			if (!file) fail();
+			const offset = Number(url.searchParams.get("offset"));
+			if (!Number.isSafeInteger(offset) || offset < 0 || !url.searchParams.has("offset"))
+				fail("Invalid offset", 400);
+			if (offset < file.received && offset + bytes.length === file.received)
+				return json({ received: file.received });
+			if (
+				file.state !== "uploading" ||
+				file.received !== offset ||
+				!bytes.length ||
+				offset + bytes.length > file.size ||
+				bytes.length > chunk
+			)
+				fail("Upload out of sync", 409);
+			if (!canWrite(bytes.length)) fail("Not enough space", 507);
+			// roll back a partial write after a crash before appending a retry.
+			const current = statSync(path(id), { throwIfNoEntry: false })?.size ?? 0;
+			if (current < offset) fail("Upload interrupted", 409);
+			if (current > offset) truncateSync(path(id), offset);
+			appendFileSync(path(id), bytes);
+			const received = offset + bytes.length;
+			db.run("update media set received=?,state=?,updated=? where id=?", [
+				received,
+				received === file.size ? "pending" : "uploading",
+				Date.now(),
+				id,
+			]);
+			if (received === file.size) void processQueue();
+			return json({ received });
+		}
+		fail();
+	}
+	if (action === "list") {
+		const media = db
+			.query<Item & { tags: string | null }, [string]>(
+				`select media.id,media.name,kind,duration,taken,state,size,scanned,users.name uploader,
+   (select group_concat(person) from tags where tags.media=media.id) tags
+   from media join users on uid=users.id where gid=? and state!='uploading' order by taken desc,media.rowid desc`,
+			)
+			.all(gid);
+		return json({
+			media: media.map(({ tags, ...m }) => ({ ...m, people: tags?.split(",") ?? [] })),
+			people: db.query("select id,name from people where gid=? order by rowid").all(gid),
+			available: available(gid),
+		});
+	}
+	if (action === "all.zip") {
+		const files = db
+			.query<{ id: string; name: string }, [string]>(
+				"select id,name from media where gid=? and state!='uploading' order by taken",
+			)
+			.all(gid);
+		if (!files.length) fail();
+		return new Response(archive(files.map((f) => ({ name: f.name, path: path(f.id) }))), {
+			headers: {
+				"Content-Type": "application/zip",
+				"Content-Disposition": attachment(gallery.title + ".zip"),
+			},
+		});
+	}
+	if (!id) fail();
+	if (action === "face") {
+		const match = db
+			.query<{ file: string }, [string, string]>("select file from people where gid=? and id=?")
+			.get(gid, id);
+		if (!match) fail();
+		return serveFile(req, match.file, "image/jpeg");
+	}
+	const item = db
+		.query<Item, [string, string]>("select * from media where gid=? and id=? and state!='uploading'")
+		.get(gid, id);
+	if (!item) fail();
+	if (action === "original") return serveFile(req, id, "application/octet-stream", item.name);
+	if (item.state !== "ready") fail();
+	if (action === "thumb") return serveFile(req, id + ".thumb", "image/jpeg");
+	if (action === "preview")
+		return serveFile(req, id + ".preview", item.kind === "video" ? "video/mp4" : "image/jpeg");
+	fail();
+}
+Bun.serve({
+	port,
+	hostname: "127.0.0.1",
+	maxRequestBodySize: chunk + 1024,
+	idleTimeout: 120,
+	async fetch(req) {
+		let res: Response;
+		try {
+			res = await handle(req);
+		} catch (e) {
+			if (e instanceof Response) res = e;
+			else {
+				console.error(e);
+				res = Response.json({ error: "Something went wrong" }, { status: 500 });
+			}
+		}
+		res.headers.set("Cache-Control", "private, no-store");
+		res.headers.set("X-Content-Type-Options", "nosniff");
+		res.headers.set("Referrer-Policy", "no-referrer");
+		res.headers.set(
+			"Content-Security-Policy",
+			"default-src 'self'; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+		);
+		return res;
+	},
+});
+void processQueue();
+void scanQueue();

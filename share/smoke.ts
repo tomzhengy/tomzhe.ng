@@ -1,0 +1,169 @@
+import { chromium, expect } from "@playwright/test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const tmp = mkdtempSync(join(tmpdir(), "share-test-"));
+const port = String(20000 + Math.floor(Math.random() * 20000));
+const host = "http://127.0.0.1:" + port;
+const server = Bun.spawn(["bun", "server.ts"], {
+	env: { ...process.env, PORT: port, SHARE_HOST: "", SHARE_DATA: tmp, SHARE_LIMIT_BYTES: "25000000" },
+	stderr: "inherit",
+});
+try {
+	const browser = await chromium.launch({
+		channel: process.platform === "darwin" ? "chrome" : undefined,
+	});
+	try {
+		const admin = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+		const guest = await browser.newPage({ viewport: { width: 390, height: 844 } });
+		const logs: string[] = [];
+		for (const p of [admin, guest]) {
+			p.setDefaultTimeout(6000);
+			p.on("pageerror", (e) => logs.push(e.message));
+			p.on("console", (m) => {
+				if (m.type() === "error") logs.push(m.text());
+			});
+		}
+		await admin.goto(host);
+		await admin.getByLabel("Owner key").fill(readFileSync(join(tmp, "owner-key"), "utf8").trim());
+		await admin.getByText("Open galleries").click();
+		await admin.getByText("New gallery").click();
+		await admin.getByLabel("Gallery name").fill("Joshua Tree");
+		await admin.getByRole("checkbox").check();
+		await admin.getByText("Create gallery").click();
+		await admin.locator(".first").waitFor();
+		const snap = async (page: typeof admin, name: string) => {
+			if (process.env.CAPTURES)
+				await page.evaluate(async () => {
+					await Promise.all(Array.from(document.images, (i) => i.decode()));
+				});
+			if (process.env.CAPTURES)
+				await page.screenshot({ path: join(process.env.CAPTURES, name + ".png") });
+		};
+		await snap(admin, "album");
+		await admin.getByRole("button", { name: "Share" }).click();
+		const invite = await admin.getByLabel("Invite link").inputValue();
+		await guest.goto(invite);
+		await guest.getByLabel("Your name").fill("Casey");
+		await snap(guest, "join");
+		await guest.getByText("Join gallery").click();
+		await guest.locator(".first").waitFor();
+		await snap(guest, "empty");
+		const api = guest.url().replace("/g/", "/api/") + "/";
+		expect(
+			(
+				await guest.request.post(host + "/api/create", {
+					data: { title: "Private" },
+					headers: { Origin: host },
+				})
+			).ok(),
+		).toBe(false);
+		const post = (url: string, data: Record<string, unknown> | Buffer) =>
+			guest.request.post(url, { data, headers: { Origin: host } });
+		expect((await post(api + "start", { name: "huge.mov", size: 25000001 })).status()).toBe(507);
+		const other = await (
+			await admin.request.post(host + "/api/create", {
+				headers: { Origin: host },
+				data: { title: "Private" },
+			})
+		).json();
+		expect((await guest.request.get(host + "/api/" + other.id + "/list")).status()).toBe(404);
+		const files = [join(import.meta.dir, "desert.webp")];
+		if (process.env.TEST_PORTRAIT) files.push(process.env.TEST_PORTRAIT);
+		const clip = join(tmp, "clip.mp4");
+		const encoder = Bun.spawnSync([
+			"ffmpeg",
+			"-loglevel",
+			"error",
+			"-loop",
+			"1",
+			"-i",
+			files[0],
+			"-t",
+			"1",
+			"-vf",
+			"scale=640:-2",
+			"-pix_fmt",
+			"yuv420p",
+			"-c:v",
+			process.platform === "darwin" ? "h264_videotoolbox" : "libx264",
+			clip,
+		]);
+		expect(encoder.exitCode, encoder.stderr.toString()).toBe(0);
+		files.push(clip);
+		await guest.locator("input[type=file]").setInputFiles(files);
+		await expect(guest.locator(".grid img")).toHaveCount(files.length, { timeout: 20000 });
+		await guest.reload();
+		await guest.locator(".grid img").first().waitFor();
+		await snap(guest, "guest");
+		await guest.getByRole("button", { name: "Videos", exact: true }).click();
+		await expect(guest.locator(".grid button")).toHaveCount(1);
+		await guest.locator(".grid button").click();
+		await guest.locator("video").waitFor();
+		await guest.getByLabel("Close").click();
+		await guest.getByRole("button", { name: "All", exact: true }).click();
+		const album = await (await guest.request.get(api + "list")).json();
+		expect(album.media.length).toBe(files.length);
+		for (const f of album.media) {
+			const original = readFileSync(files.find((path) => path.endsWith(f.name))!);
+			const download = await guest.request.get(api + "original/" + f.id);
+			expect((await download.body()).equals(original)).toBe(true);
+			const range = await guest.request.get(api + "preview/" + f.id, {
+				headers: { Range: "bytes=10-109" },
+			});
+			expect(range.status()).toBe(206);
+			expect((await range.body()).length).toBe(100);
+		}
+		const zip = await guest.request.get(api + "all.zip");
+		const zipPath = join(tmp, "test.zip");
+		await Bun.write(zipPath, await zip.body());
+		for (const f of files)
+			expect(
+				Buffer.from(Bun.spawnSync(["unzip", "-p", zipPath, f.split("/").at(-1)!]).stdout).equals(
+					readFileSync(f),
+				),
+			).toBe(true);
+		if (process.env.TEST_PORTRAIT) {
+			await guest.getByLabel("Rename Person 1").click();
+			await guest.getByLabel("Name", { exact: true }).fill("Alex");
+			await guest.getByText("Save").click();
+			await guest.getByText("Alex").click();
+			await expect(guest.locator(".grid img")).toHaveCount(1);
+		}
+		// simulate an interrupted transfer and a lost response on the last chunk.
+		const block = Buffer.alloc(8388608);
+		const pic = readFileSync(files[0]);
+		pic.copy(block);
+		const { id } = await (
+			await post(api + "start", { name: "large.webp", size: block.length + 10 })
+		).json();
+		const url = api + "chunk/" + id + "?offset=";
+		expect((await post(url + "1", block)).status()).toBe(409);
+		expect((await post(url + "0", block)).status()).toBe(200);
+		expect((await guest.request.get(api + "original/" + id)).status()).toBe(404);
+		for (let n = 0; n < 2; n++)
+			expect((await post(url + block.length, Buffer.alloc(10))).status()).toBe(200);
+		expect((await (await guest.request.get(api + "original/" + id)).body()).length).toBe(
+			block.length + 10,
+		);
+		await admin.getByText("Reset access").click();
+		await admin.getByText("Remove guests and replace link").click();
+		await admin.locator(".grid img").first().waitFor();
+		await snap(admin, "grid");
+		expect((await post(host + "/api/join", { invite: invite.split("=")[1] })).status()).toBe(404);
+		expect((await guest.request.get(api + "all.zip")).status()).toBe(404);
+		expect((await guest.request.get(api + "original/" + album.media[0].id)).status()).toBe(404);
+		await admin.getByText("Galleries", { exact: true }).click();
+		await admin.locator(".cover img").first().waitFor();
+		await snap(admin, "library");
+		expect(logs).toEqual([]);
+		console.log("owner and guest browser checks passed");
+	} finally {
+		await browser.close();
+	}
+} finally {
+	server.kill();
+	await server.exited;
+	rmSync(tmp, { recursive: true, force: true });
+}
