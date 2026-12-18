@@ -28,6 +28,9 @@ import "./style.css";
 const temporary = location.hostname.endsWith(".trycloudflare.com");
 let shareOrigin = location.origin;
 const invite = new URLSearchParams(location.hash.slice(1)).get("join");
+window.addEventListener("hashchange", () => {
+	if (new URLSearchParams(location.hash.slice(1)).get("join") !== invite) location.reload();
+});
 const gid = location.pathname.split("/")[2];
 const base = "/api/" + gid + "/";
 const message = (err: unknown) => (err instanceof Error ? err.message : "Please try again");

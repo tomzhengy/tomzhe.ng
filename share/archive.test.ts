@@ -14,12 +14,26 @@ afterEach(async () => {
 	await rm(dir, { recursive: true, force: true });
 });
 
-test("zip64 preserves each original and gives unsafe or duplicate filenames unique flat paths", async () => {
+test("zip64 preserves local and remote originals and gives unsafe or duplicate filenames unique flat paths", async () => {
 	const names = ["../../IMG.jpg", "img (2).jpg", "C:\\photos\\img.jpg", "..", "CON.mov"];
-	const files = names.map((name, i) => ({ name, path: join(dir, String(i)) }));
-	const originals = files.map((_, i) => new Uint8Array(250_000).fill(i));
-	await Promise.all(files.map((file, i) => Bun.write(file.path, originals[i])));
-	const data = Buffer.from(await new Response(archive(files)).arrayBuffer());
+	const originals = names.map((_, i) => new Uint8Array(250_000).fill(i));
+	const opened: number[] = [];
+	const files = await Promise.all(names.map(async (name, i) => {
+		if (i % 2) {
+			const open = () => {
+				opened.push(i);
+				return new Blob([originals[i]]).stream();
+			};
+			return { name, open };
+		}
+		const path = join(dir, String(i));
+		await Bun.write(path, originals[i]);
+		return { name, path };
+	}));
+	const stream = archive(files);
+	expect(opened).toEqual([]);
+	const data = Buffer.from(await new Response(stream).arrayBuffer());
+	expect(opened).toEqual([1, 3]);
 	expect(data.includes(Buffer.from("PK\x06\x06"))).toBe(true);
 	const zip = join(dir, "trip.zip");
 	await Bun.write(zip, data);
@@ -36,6 +50,30 @@ test("zip64 preserves each original and gives unsafe or duplicate filenames uniq
 test("an unreadable original fails the response", async () => {
 	const stream = archive([{ name: "gone.jpg", path: join(dir, "missing") }]);
 	await expect(new Response(stream).arrayBuffer()).rejects.toThrow();
+});
+
+test("remote failures when opening or reading an original abort the response", async () => {
+	for (const open of [
+		() => { throw new Error("no access"); },
+		() => new ReadableStream<Uint8Array>({ pull(controller) { controller.error(new Error("interrupted")); } }),
+	]) {
+		const stream = archive([{ name: "remote.jpg", open }]);
+		await expect(new Response(stream).arrayBuffer()).rejects.toThrow();
+	}
+});
+
+test("canceling the download cancels an active remote read and skips subsequent files", async () => {
+	const canceled = Promise.withResolvers<void>();
+	let opened = 0;
+	const open = () => {
+		opened++;
+		return new ReadableStream<Uint8Array>({ cancel: () => canceled.resolve() });
+	};
+	const reader = archive([{ name: "first.mov", open }, { name: "second.mov", open }]).getReader();
+	await reader.read();
+	await reader.cancel();
+	await canceled.promise;
+	expect(opened).toBe(1);
 });
 
 test("the client can cancel before later originals are opened", async () => {

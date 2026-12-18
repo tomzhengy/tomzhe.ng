@@ -1,5 +1,7 @@
 import { appendFileSync, statSync, truncateSync } from "node:fs";
 import { archive } from "./archive";
+import { r2 } from "./r2";
+import { attachment, remote, syncStorage } from "./storage";
 import { db, ownerKey, canWrite, available, path, token, processQueue, scanQueue, mergePeople } from "./data";
 import type { Item, Gallery } from "./types";
 
@@ -22,12 +24,6 @@ function label(value: unknown, max = 60) {
 	if (typeof value !== "string" || !value.trim() || value.length > max || /[\p{Cc}]/u.test(value))
 		fail("Check the name and try again", 400);
 	return value.trim().toWellFormed();
-}
-function attachment(name: string) {
-	return (
-		"attachment; filename*=UTF-8''" +
-		encodeURIComponent(name).replace(/['()*]/g, (s) => "%" + s.charCodeAt(0).toString(16))
-	);
 }
 type User = { id: string; name: string; owner: number };
 function login(name: string, owner: boolean, secure: boolean) {
@@ -192,6 +188,7 @@ async function handle(req: Request) {
 			if (!kind || !Number.isSafeInteger(body.size) || body.size <= 0) fail("Unsupported file", 400);
 
 			if (body.size > available(gid)) fail("Not enough space in this gallery", 507);
+			if (body.size > available(gid, true)) fail("Not enough temporary space. Try again after processing.", 507);
 			const file = token(),
 				now = Date.now();
 			db.run("insert into media(id,gid,uid,name,kind,size,taken,updated) values(?,?,?,?,?,?,?,?)", [
@@ -265,7 +262,11 @@ async function handle(req: Request) {
 			)
 			.all(gid);
 		if (!files.length) fail();
-		return new Response(archive(files.map((f) => ({ name: f.name, path: path(f.id) }))), {
+		const originals = files.map(({ name, id }) => ({
+			name,
+			open: () => remote(id)?.stream("originals/" + id) ?? Bun.file(path(id)).stream(),
+		}));
+		return new Response(archive(originals), {
 			headers: {
 				"Content-Type": "application/zip",
 				"Content-Disposition": attachment(gallery.title + ".zip"),
@@ -284,6 +285,21 @@ async function handle(req: Request) {
 		.query<Item, [string, string]>("select * from media where gid=? and id=? and state!='uploading'")
 		.get(gid, id);
 	if (!item) fail();
+	const bucket = remote(id);
+	if (bucket && (action === "original" || (item.state === "ready" && ["preview", "thumb"].includes(action)))) {
+		const lifetime = action === "preview" && item.kind === "video" ? 3600 : 60;
+		const location = bucket.presign(action + "s/" + id, lifetime);
+		if (req.method === "HEAD") {
+			const res = await fetch(location, { headers: { Range: "bytes=0-0" } });
+			await res.body?.cancel();
+			if (!res.ok) fail("Storage unavailable", 502);
+			const headers = new Headers(res.headers);
+			headers.set("Content-Length", headers.get("Content-Range")!.split("/")[1]);
+			headers.delete("Content-Range");
+			return new Response(null, { headers });
+		}
+		return new Response(null, { status: 307, headers: { Location: location } });
+	}
 	if (action === "original") return serveFile(req, id, "application/octet-stream", item.name);
 	if (item.state !== "ready") fail();
 	if (action === "thumb") return serveFile(req, id + ".thumb", "image/jpeg");
@@ -312,10 +328,14 @@ Bun.serve({
 		res.headers.set("Referrer-Policy", "no-referrer");
 		res.headers.set(
 			"Content-Security-Policy",
-			"default-src 'self'; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+			`default-src 'self'; img-src 'self' ${r2?.origin ?? ""}; media-src 'self' ${r2?.origin ?? ""}; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'`,
 		);
 		return res;
 	},
 });
 void processQueue();
 void scanQueue();
+if (r2) {
+	void syncStorage();
+	setInterval(syncStorage, 5000).unref();
+}

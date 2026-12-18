@@ -8,7 +8,7 @@ const tmp = mkdtempSync(join(tmpdir(), "share-test-"));
 const port = String(20000 + Math.floor(Math.random() * 20000));
 const host = "http://127.0.0.1:" + port;
 const server = Bun.spawn(["bun", "server.ts"], {
-	env: { ...process.env, PORT: port, SHARE_HOST: "", SHARE_DATA: tmp, SHARE_LIMIT_BYTES: "25000000" },
+	env: { ...process.env, PORT: port, SHARE_HOST: "", SHARE_DATA: tmp, SHARE_LIMIT_BYTES: "25000000", GALLERY_R2_CONFIG: "" },
 	stderr: "inherit",
 });
 try {
@@ -45,6 +45,8 @@ try {
 		await snap(admin, "album");
 		await admin.getByRole("button", { name: "Share" }).click();
 		const invite = await admin.getByLabel("Invite link").inputValue();
+		await guest.goto(host);
+		await guest.getByLabel("Owner key").waitFor();
 		await guest.goto(invite);
 		await guest.getByLabel("Your name").fill("Casey");
 		await snap(guest, "join");

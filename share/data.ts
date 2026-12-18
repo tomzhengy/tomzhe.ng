@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { processMedia, diskReserve } from "./media";
 import { clusterFaces, detectFaces } from "./faces";
 import type { Item } from "./types";
+import { r2 } from "./r2";
 
 const limit = Number(process.env.SHARE_LIMIT_BYTES ?? 10e9);
 if (!Number.isSafeInteger(limit) || limit <= 0) throw Error("invalid gallery storage limit");
@@ -60,7 +61,7 @@ export function mergePeople(gid: string, keep: string, duplicate: string) {
 	}
 	return true;
 }
-export function available(gid: string) {
+export function available(gid: string, staging = false) {
 	const disk = statfsSync(root);
 	const { reserved, used, total } = db
 		.query<{ reserved: number; used: number; total: number }, [string]>(
@@ -75,7 +76,7 @@ export function available(gid: string) {
 			Math.min(
 				limit - total,
 				100e9 - used,
-				(disk.bavail * disk.bsize - diskReserve - reserved) / 1.25,
+				r2 && !staging ? Infinity : (disk.bavail * disk.bsize - diskReserve - reserved) / 1.25,
 			),
 		),
 	);
