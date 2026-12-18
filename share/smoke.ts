@@ -197,18 +197,7 @@ try {
 		db.run("insert into tags values(?, 'keep'), (?, 'copy'), (?, 'copy')", [photoId, photoId, videoId]);
 		const merge = api + "merge/keep";
 		expect((await post(merge, { duplicate: "copy" })).status()).toBe(404);
-		const tag = api + "tag/keep";
-		expect((await post(tag, { ids: [videoId] })).status()).toBe(404);
 		expect((await guest.request.get(api + "suggest/keep")).status()).toBe(404);
-		const invalid = await admin.request.post(tag, {
-			headers: { Origin: host }, data: { ids: [videoId, "missing"] },
-		});
-		expect(invalid.status()).toBe(400);
-		expect(db.query("select count(*) n from tags where person='keep'").get()).toEqual({ n: 1 });
-		const outside = await admin.request.post(api + "tag/outside", {
-			headers: { Origin: host }, data: { ids: [videoId] },
-		});
-		expect(outside.status()).toBe(404);
 		for (const duplicate of ["keep", "outside", "missing"]) {
 			const response = await admin.request.post(merge, { headers: { Origin: host }, data: { duplicate } });
 			expect(response.status()).toBe(400);
@@ -227,12 +216,6 @@ try {
 		await expect(admin.locator(".grid img")).toHaveCount(1);
 		await admin.getByRole("button", { name: "Duplicate", exact: true }).click();
 		await expect(admin.locator(".grid .suggested")).toHaveCount(1);
-		await admin.getByText("Tag Casey", { exact: true }).click();
-		await admin.getByRole("dialog").getByRole("button", { name: "clip.mp4" }).click();
-		await admin.getByText("Tag Casey in 1 video").click();
-		await expect(admin.getByRole("dialog")).toHaveCount(0);
-		await expect(admin.locator(".grid img")).toHaveCount(3);
-		expect(db.query("select count(*) n from tags where person='keep'").get()).toEqual({ n: 2 });
 		await admin.getByText("Clear", { exact: true }).click();
 		await expect(admin.locator(".grid .suggested")).toHaveCount(0);
 		await admin.unroute(api + "suggest/keep");

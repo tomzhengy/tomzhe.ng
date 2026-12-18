@@ -162,39 +162,24 @@ async function handle(req: Request) {
 		)
 		.get(gid, user.owner, user.id);
 	if (!gallery) fail();
-	if (user.owner && gallery.faces && id && (action === "tag" || action === "suggest")) {
+	if (user.owner && gallery.faces && id && !post && action === "suggest") {
 		const person = db
 			.query<{ embedding: string }, [string, string]>("select embedding from people where gid=? and id=?")
 			.get(gid, id);
 		if (!person) fail();
-		if (post && action === "tag") {
-			const ids = body.ids;
-			if (!Array.isArray(ids) || !ids.length || ids.length > 80) fail("Choose up to 80 items", 400);
-			db.transaction(() => {
-				for (const mid of ids) {
-					if (typeof mid !== "string" || !db.query(
-						"select 1 from media where gid=? and id=? and state='ready'",
-					).get(gid, mid)) fail("This still or video is unavailable", 400);
-					db.run("insert or ignore into tags values(?,?)", [mid, id]);
-				}
-			})();
-			return json({ ok: true });
-		}
-		if (!post && action === "suggest") {
-			const examples = db.query<{ embedding: string }, [string]>(
-				"select embedding from face_examples where person=?",
-			).all(id);
-			const photos = db.query<{ id: string; tagged: number }, [string, string]>(
-				`select m.id,exists(select 1 from tags where media=m.id and person=?) tagged
-				 from media m where gid=? and state='ready' and kind='photo' order by taken desc,m.rowid desc`,
-			).all(id, gid);
-			const ids = await suggest(photos.map((p) => ({
-				id: p.id,
-				path: path(p.id + ".preview"),
-				people: p.tagged ? [id] : [],
-			})), [person, ...examples].map((e) => JSON.parse(e.embedding)), id);
-			return json({ ids });
-		}
+		const examples = db.query<{ embedding: string }, [string]>(
+			"select embedding from face_examples where person=?",
+		).all(id);
+		const photos = db.query<{ id: string; tagged: number }, [string, string]>(
+			`select m.id,exists(select 1 from tags where media=m.id and person=?) tagged
+			 from media m where gid=? and state='ready' and kind='photo' order by taken desc,m.rowid desc`,
+		).all(id, gid);
+		const ids = await suggest(photos.map((p) => ({
+			id: p.id,
+			path: path(p.id + ".preview"),
+			people: p.tagged ? [id] : [],
+		})), [person, ...examples].map((e) => JSON.parse(e.embedding)), id);
+		return json({ ids });
 	}
 	if (post) {
 		if (action === "reset" && user.owner) {

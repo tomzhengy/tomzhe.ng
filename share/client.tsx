@@ -23,7 +23,6 @@ import {
 	ImageOff,
 } from "lucide-react";
 import type { Session, Gallery, Album, Item, Person } from "./types";
-import { Review } from "./Review";
 import "./style.css";
 
 const temporary = location.hostname.endsWith(".trycloudflare.com");
@@ -535,7 +534,6 @@ function Trip({ gallery }: { gallery: Gallery }) {
 		[kind, setKind] = useState<Item["kind"] | "all">("all");
 	const [filter, setFilter] = useState<string[]>([]),
 		[merging, setMerging] = useState(false),
-		[review, setReview] = useState<Person>(),
 		[edit, setEdit] = useState<Person>();
 	const [status, setStatus] = useState(""),
 		[error, setError] = useState(""),
@@ -615,7 +613,6 @@ function Trip({ gallery }: { gallery: Gallery }) {
 			filter.every((id) => m.people.includes(id) || suggestions.get(id)?.has(m.id)),
 	);
 	const photos = media.filter((m) => m.kind === "photo").length;
-	const selected = filter.length === 1 && album?.people.find((p) => p.id === filter[0]);
 	const pick = () => input.current?.click();
 	const empty = !media.length;
 	return (
@@ -727,11 +724,6 @@ function Trip({ gallery }: { gallery: Gallery }) {
 							{!!filter.length && <button onClick={() => setFilter([])}>Clear</button>}
 						</div>
 					)}
-					{gallery.invite && selected && media.some((m) => m.state === "ready" && !m.people.includes(selected.id)) && (
-						<button className="tag-person" onClick={() => setReview(selected)}>
-							<Plus /> Tag {selected.name}
-						</button>
-					)}
 					{media.some((m) => m.scanned === -1) && <p>Some faces couldn’t be processed.</p>}
 					<div className="grid">
 						{list.map((m) => (
@@ -779,18 +771,6 @@ function Trip({ gallery }: { gallery: Gallery }) {
 			)}
 			{view && !!list.length && <Viewer start={view} items={list} close={() => setView("")} />}
 			{share && <Invite gallery={gallery} close={() => setShare(false)} />}
-			{review && (
-				<Modal title={"Tag " + review.name} close={() => setReview(undefined)}>
-					<Review
-						person={review}
-						base={base}
-						media={media}
-						suggestions={suggestions.get(review.id)}
-						close={() => setReview(undefined)}
-						refresh={() => void refresh()}
-					/>
-				</Modal>
-			)}
 			{merging && album && (
 				<MergePeople
 					people={album.people}
