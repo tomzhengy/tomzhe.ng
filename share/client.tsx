@@ -55,7 +55,7 @@ async function api<T>(url: string, data?: unknown): Promise<T> {
 	if (!res.ok) throw Error(result.error || "Please try again");
 	return result;
 }
-function Header({ user }: { user?: Session | null }) {
+function Header({ user, showBack }: { user?: Session | null; showBack: boolean }) {
 	const [light, setLight] = useState(localStorage.theme === "light");
 	useEffect(() => {
 		document.documentElement.classList.toggle("light", light);
@@ -63,10 +63,11 @@ function Header({ user }: { user?: Session | null }) {
 	}, [light]);
 	return (
 		<header>
-			<a className="brand" href="/">
-				<img src="/mark.svg" alt="" width={26} />
-				Share
-			</a>
+			{showBack && (
+				<a className="back" href="/">
+					<ArrowLeft /> Galleries
+				</a>
+			)}
 			<nav>
 				{user && <span>{user.name}</span>}
 				<button
@@ -502,9 +503,6 @@ function Trip({ gallery }: { gallery: Gallery }) {
 			}}
 		>
 			{drag && <div className="drag">Drop to upload</div>}
-			<a className="back" href="/">
-				<ArrowLeft /> Galleries
-			</a>
 			<div className="title">
 				<div>
 					<h1>{gallery.title}</h1>
@@ -664,7 +662,7 @@ function App() {
 	const gallery = user?.galleries.find((g) => g.id === gid);
 	return (
 		<>
-			<Header user={user} />
+			<Header user={user} showBack={!!gallery && !invite} />
 			{error ? (
 				<p role="alert">{error}</p>
 			) : user === undefined ? null : !user || invite ? (

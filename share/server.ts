@@ -82,7 +82,8 @@ async function handle(req: Request) {
 	if (!post) {
 		if (p === "/" || /^\/g\/[\w-]+$/.test(p))
 			return new Response(Bun.file(import.meta.dir + "/index.html"));
-		if (p === "/mark.svg" || p === "/desert.webp") return new Response(Bun.file(import.meta.dir + p));
+		if (p === "/favicon.ico") return new Response(null, { status: 204 });
+		if (p === "/desert.webp") return new Response(Bun.file(import.meta.dir + p));
 		if (/^\/(client\.(js|css)|[\w.-]+\.woff2)$/.test(p))
 			return new Response(Bun.file(import.meta.dir + "/dist" + p));
 	}

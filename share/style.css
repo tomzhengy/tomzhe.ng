@@ -9,11 +9,6 @@
 	src: url("./node_modules/@fontsource/instrument-serif/files/instrument-serif-latin-400-normal.woff2");
 	font-display: swap;
 }
-@font-face {
-	font-family: Redaction;
-	src: url("../public/fonts/Redaction-Regular.woff2");
-	font-display: swap;
-}
 :root {
 	--paper: #1f1e1d;
 	--ink: #f0eee6;
@@ -60,7 +55,6 @@ button,
 .button,
 nav,
 .title,
-.brand,
 .back,
 header,
 .actions,
@@ -114,21 +108,9 @@ footer {
 }
 header {
 	height: 83px;
-	border-bottom: 1px solid var(--line);
-}
-.brand {
-	font:
-		30px Redaction,
-		serif;
-	letter-spacing: -0.045em;
-}
-.brand img {
-	transition: transform 0.45s;
-}
-.brand:hover img {
-	transform: rotate(45deg);
 }
 nav {
+	margin-left: auto;
 	gap: 18px;
 	color: var(--muted);
 }
@@ -319,10 +301,6 @@ input:not([type="file"], [type="checkbox"]) {
 .trip {
 	min-height: 70vh;
 	margin-top: 34px;
-}
-.back {
-	width: max-content;
-	margin-bottom: 26px;
 }
 .actions {
 	flex-wrap: wrap;
@@ -608,9 +586,6 @@ footer .button {
 	}
 	.trip {
 		margin-top: 20px;
-	}
-	.back {
-		margin-bottom: 18px;
 	}
 	.first {
 		height: 50vh;
