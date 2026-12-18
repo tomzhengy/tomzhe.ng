@@ -150,7 +150,7 @@ function Entry({ user }: { user: Session | null }) {
 				<small>{invite ? "Gallery invitation" : "Private galleries"}</small>
 				<h1>{info?.title ?? (invite ? "Invitation" : temporary ? "By invitation" : "Welcome back")}</h1>
 				{invite && info?.faces === 1 && (
-					<p>Faces in photos and videos are grouped within this gallery. Only upload with permission.</p>
+					<p>Faces in stills and videos are grouped within this gallery. Only upload with permission.</p>
 				)}
 				{!invite && (
 					<p>
@@ -254,7 +254,7 @@ function Library({ user }: { user: Session }) {
 							required
 						/>
 						<label>
-							<input type="checkbox" name="faces" /> Group faces in photos and videos
+							<input type="checkbox" name="faces" /> Group faces in stills and videos
 						</label>
 						<p>Only enable this with everyone’s permission.</p>
 						{error && <p role="alert">{error}</p>}
@@ -295,7 +295,7 @@ function Invite({ gallery, close }: { gallery: Gallery; close: () => void }) {
 				{copied ? <Check /> : <Copy />}
 				{copied ? "Copied" : "Copy link"}
 			</button>
-			{confirm && <p>This removes all guest access. Your photos stay here.</p>}
+			{confirm && <p>This removes all guest access. Your stills and videos stay here.</p>}
 			<button
 				className="text"
 				onClick={async () => {
@@ -489,11 +489,14 @@ function MergePeople({
 		</Modal>
 	);
 }
+
+const mediaFilters = [["all", "All"], ["photo", "Stills"], ["video", "Videos"]] as const;
+
 function Trip({ gallery }: { gallery: Gallery }) {
 	const [album, setAlbum] = useState<Album>();
 	const [share, setShare] = useState(false),
 		[view, setView] = useState(""),
-		[kind, setKind] = useState("All");
+		[kind, setKind] = useState<Item["kind"] | "all">("all");
 	const [filter, setFilter] = useState<string[]>([]),
 		[merging, setMerging] = useState(false),
 		[edit, setEdit] = useState<Person>();
@@ -547,7 +550,7 @@ function Trip({ gallery }: { gallery: Gallery }) {
 		setError("");
 		const failed: string[] = [];
 		setFilter([]);
-		setKind("All");
+		setKind("all");
 		for (const [i, f] of files.entries()) {
 			const progress = (bytes: number) =>
 				setStatus(`Uploading ${i + 1} of ${files.length} · ${Math.floor((bytes / f.size) * 100)}%`);
@@ -569,7 +572,7 @@ function Trip({ gallery }: { gallery: Gallery }) {
 	}
 	const list = media.filter(
 		(m) =>
-			(kind === "All" || m.kind + "s" === kind.toLowerCase()) &&
+			(kind === "all" || m.kind === kind) &&
 			filter.every((id) => m.people.includes(id)),
 	);
 	const photos = media.filter((m) => m.kind === "photo").length;
@@ -597,7 +600,7 @@ function Trip({ gallery }: { gallery: Gallery }) {
 					<h1>{gallery.title}</h1>
 					{album && (
 						<p>
-							{photos} {photos === 1 ? "photo" : "photos"} · {media.length - photos}{" "}
+							{photos} {photos === 1 ? "still" : "stills"} · {media.length - photos}{" "}
 							{media.length - photos === 1 ? "video" : "videos"} · {size(album.available)} available
 						</p>
 					)}
@@ -644,16 +647,16 @@ function Trip({ gallery }: { gallery: Gallery }) {
 					onClick={pick}
 				>
 					<span>
-						<Plus /> Add photos and videos
+						<Plus /> Add stills and videos
 					</span>
 				</button>
 			)}
 			{!empty && (
 				<>
 					<div className="filters">
-						{["All", "Photos", "Videos"].map((k) => (
+						{mediaFilters.map(([k, label]) => (
 							<button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>
-								{k}
+								{label}
 							</button>
 						))}
 						{gallery.faces === 1 && pending && <small>Finding faces…</small>}

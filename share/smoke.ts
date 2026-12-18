@@ -100,6 +100,9 @@ try {
 		await guest.reload();
 		await guest.locator(".grid img").first().waitFor();
 		await snap(guest, "guest");
+		await guest.getByRole("button", { name: "Stills", exact: true }).click();
+		await expect(guest.locator(".grid button")).toHaveCount(files.length - 1);
+		await expect(guest.getByRole("button", { name: "desert.webp", exact: true })).toBeVisible();
 		await guest.getByRole("button", { name: "Videos", exact: true }).click();
 		await expect(guest.locator(".grid button")).toHaveCount(1);
 		await guest.locator(".grid button").click();
