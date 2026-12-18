@@ -311,6 +311,33 @@ function Invite({ gallery, close }: { gallery: Gallery; close: () => void }) {
 		</Modal>
 	);
 }
+function preloadPhoto(item: Item) {
+	if (item.kind !== "photo" || item.state !== "ready") return;
+	const image = new Image();
+	image.fetchPriority = "low";
+	image.src = base + "preview/" + item.id;
+}
+function Photo({ item }: { item: Item }) {
+	const [ready, setReady] = useState(false);
+	return (
+		<>
+			<img className="placeholder" src={base + "thumb/" + item.id} alt="" />
+			<img
+				className={ready ? "detail loaded" : "detail"}
+				src={base + "preview/" + item.id}
+				alt={item.name}
+				fetchPriority="high"
+				onLoad={(event) => {
+					const image = event.currentTarget;
+					void image.decode().then(
+						() => setReady(true),
+						() => setReady(image.naturalWidth > 0),
+					);
+				}}
+			/>
+		</>
+	);
+}
 function Viewer({ items, start, close }: { items: Item[]; start: string; close: () => void }) {
 	const [id, setId] = useState(start);
 	const index = Math.max(
@@ -346,7 +373,7 @@ function Viewer({ items, start, close }: { items: Item[]; start: string; close: 
 			>
 				{item.state === "ready" ? (
 					item.kind === "photo" ? (
-						<img src={base + "preview/" + item.id} alt={item.name} />
+						<Photo key={item.id} item={item} />
 					) : (
 						<video key={id} src={base + "preview/" + item.id} controls autoPlay playsInline />
 					)
@@ -595,9 +622,25 @@ function Trip({ gallery }: { gallery: Gallery }) {
 					{media.some((m) => m.scanned === -1) && <p>Some faces couldn’t be processed.</p>}
 					<div className="grid">
 						{list.map((m) => (
-							<button key={m.id} aria-label={m.name} onClick={() => setView(m.id)}>
+							<button
+								key={m.id}
+								aria-label={m.name}
+								onPointerEnter={(event) => {
+									if (event.pointerType === "mouse") preloadPhoto(m);
+								}}
+								onFocus={(event) => {
+									if (event.currentTarget.matches(":focus-visible")) preloadPhoto(m);
+								}}
+								onClick={() => setView(m.id)}
+							>
 								{m.state === "ready" ? (
-									<img loading="lazy" src={base + "thumb/" + m.id} alt="" />
+									<img
+										loading="lazy"
+										decoding="async"
+										src={base + "thumb/" + m.id}
+										alt=""
+										onLoad={(event) => event.currentTarget.classList.add("loaded")}
+									/>
 								) : m.state === "pending" ? (
 									<Loader className="spin" />
 								) : (

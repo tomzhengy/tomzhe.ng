@@ -105,6 +105,35 @@ try {
 		await guest.getByRole("button", { name: "All", exact: true }).click();
 		const album = await (await guest.request.get(api + "list")).json();
 		expect(album.media.length).toBe(files.length);
+		const photo = album.media.find((item: { name: string }) => item.name === "desert.webp");
+		const preview = api + "preview/" + photo.id;
+		const tile = guest.getByRole("button", { name: photo.name, exact: true });
+		await expect(tile.locator("img")).toHaveCSS("opacity", "1");
+		// hold the larger image until the thumbnail is visible in the viewer.
+		const gate = Promise.withResolvers<void>();
+		let requests = 0;
+		await guest.route(preview, async (route) => {
+			requests++;
+			await gate.promise;
+			await route.continue();
+		});
+		await tile.hover();
+		await expect.poll(() => requests).toBe(1);
+		await tile.click();
+		const placeholder = guest.locator(".stage .placeholder");
+		const detail = guest.locator(".stage .detail");
+		await expect(placeholder).toHaveCSS("opacity", "1");
+		await expect
+			.poll(() => placeholder.evaluate((img: HTMLImageElement) => img.naturalWidth))
+			.toBe(640);
+		await expect(detail).toHaveCSS("opacity", "0");
+		gate.resolve();
+		await expect(detail).toHaveCSS("opacity", "1");
+		await expect(placeholder).toHaveCSS("opacity", "0");
+		expect(await detail.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(640);
+		expect(requests).toBe(1);
+		await guest.unroute(preview);
+		await guest.getByLabel("Close").click();
 		for (const f of album.media) {
 			const original = readFileSync(files.find((path) => path.endsWith(f.name))!);
 			const download = await guest.request.get(api + "original/" + f.id);

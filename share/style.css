@@ -285,7 +285,12 @@ input:not([type="file"], [type="checkbox"]) {
 	object-fit: cover;
 	width: 100%;
 	height: 100%;
-	transition: transform 0.35s;
+	transition:
+		transform 0.35s,
+		opacity 0.5s;
+}
+.grid img:not(.loaded) {
+	opacity: 0;
 }
 .library a:hover img,
 .grid button:hover img {
@@ -399,6 +404,7 @@ input:not([type="file"], [type="checkbox"]) {
 .grid button {
 	aspect-ratio: 1/1;
 	width: 100%;
+	-webkit-tap-highlight-color: transparent;
 }
 .grid time {
 	position: absolute;
@@ -503,6 +509,20 @@ input[type="checkbox"] {
 	width: 100%;
 	height: 100%;
 	object-fit: contain;
+}
+.stage img {
+	grid-area: 1 / 1;
+	transition: opacity 0.3s;
+}
+.stage .detail:not(.loaded) {
+	opacity: 0;
+}
+.stage:has(.detail.loaded) .placeholder {
+	filter: blur(4px);
+	opacity: 0;
+	transition:
+		filter 0.3s,
+		opacity 0s 0.3s;
 }
 .prev,
 .next {
