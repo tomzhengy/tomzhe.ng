@@ -4,10 +4,12 @@ import { db, ownerKey, canWrite, available, path, token, processQueue, scanQueue
 import type { Item, Gallery } from "./types";
 
 const port = Number(process.env.PORT || 8797);
-const publicHost = process.env.SHARE_HOST || "share.tomzhe.ng";
-if (!/^(share\.tomzhe\.ng|[a-z0-9-]+\.trycloudflare\.com)$/.test(publicHost))
+const galleryHost = "gallery.tomzhe.ng";
+const publicHost = process.env.SHARE_HOST || galleryHost;
+if (publicHost !== galleryHost && !/^[a-z0-9-]+\.trycloudflare\.com$/.test(publicHost))
 	throw Error("invalid gallery host");
 const origins = new Set([
+	"https://" + galleryHost,
 	"http://localhost:" + port,
 	"http://127.0.0.1:" + port,
 	"https://" + publicHost,
@@ -66,9 +68,9 @@ const chunk = 8 * 1024 * 1024;
 async function handle(req: Request) {
 	const url = new URL(req.url);
 	const post = req.method === "POST";
-	const secure = req.headers.get("host") === publicHost;
-	if (!["localhost:" + port, "127.0.0.1:" + port, publicHost].includes(req.headers.get("host") || ""))
-		fail();
+	const host = req.headers.get("host");
+	const secure = host === galleryHost || host === publicHost;
+	if (!secure && host !== "localhost:" + port && host !== "127.0.0.1:" + port) fail();
 	if (!post && !["GET", "HEAD"].includes(req.method)) fail();
 	if (
 		post &&
@@ -102,8 +104,7 @@ async function handle(req: Request) {
 	const user = session();
 	if (!body || typeof body !== "object") fail("Invalid request", 400);
 	if (p === "/api/open" && post) {
-		if (secure && publicHost.endsWith(".trycloudflare.com"))
-			fail("Open your owner dashboard on the Mac", 403);
+		if (secure && host.endsWith(".trycloudflare.com")) fail("Open your owner dashboard on the Mac", 403);
 		if (body.key !== ownerKey) fail("That key didn’t work", 403);
 		return login("Tom", true, secure).response;
 	}
@@ -135,7 +136,12 @@ async function handle(req: Request) {
 			name: user.name,
 			owner: !!user.owner,
 			galleries,
-			shareOrigin: process.env.SHARE_HOST ? "https://" + publicHost : undefined,
+			shareOrigin:
+				host === galleryHost
+					? "https://" + galleryHost
+					: process.env.SHARE_HOST
+						? "https://" + publicHost
+						: undefined,
 		});
 	}
 	if (!user) fail("Open your invitation to continue", 401);

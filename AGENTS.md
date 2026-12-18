@@ -1,4 +1,4 @@
-# share.tomzhe.ng
+# gallery.tomzhe.ng
 
 - preserve uploaded originals and keep gallery storage free of recurring fees.
 - design for 50 to 100 gb per gallery and check available space before accepting uploads.
