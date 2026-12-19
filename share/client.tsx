@@ -424,6 +424,42 @@ function Photo({ item }: { item: Item }) {
 		</>
 	);
 }
+async function clipboardPhoto(id: string) {
+	const image = new Image();
+	image.src = base + "copy/" + id;
+	await image.decode();
+	const canvas = document.createElement("canvas");
+	canvas.width = image.naturalWidth;
+	canvas.height = image.naturalHeight;
+	canvas.getContext("2d")!.drawImage(image, 0, 0);
+	return new Promise<Blob>((resolve, reject) => {
+		canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Image unavailable")), "image/png");
+	});
+}
+function CopyImage({ id }: { id: string }) {
+	const [status, setStatus] = useState("Copy image");
+	useEffect(() => {
+		if (status === "Copy image" || status === "Copying…") return;
+		const timer = window.setTimeout(() => setStatus("Copy image"), 3000);
+		return () => window.clearTimeout(timer);
+	}, [status]);
+	async function copy() {
+		setStatus("Copying…");
+		try {
+			// safari requires the clipboard write to start during the click.
+			await navigator.clipboard.write([new ClipboardItem({ "image/png": clipboardPhoto(id) })]);
+			setStatus("Copied");
+		} catch {
+			setStatus("Copy failed");
+		}
+	}
+	return (
+		<button className="copy-image" onClick={copy} disabled={status === "Copying…"} aria-live="polite">
+			{status === "Copied" ? <Check /> : <Copy />}
+			{status}
+		</button>
+	);
+}
 function Viewer({ items, start, close, refresh }: {
 	items: Item[]; start: string; close: () => void; refresh: () => void;
 }) {
@@ -465,6 +501,7 @@ function Viewer({ items, start, close, refresh }: {
 		<Modal title={item.name} wide close={close}>
 			<div className="counter">
 				{index + 1} / {items.length}
+				{item.kind === "photo" && item.state === "ready" && <CopyImage key={item.id} id={item.id} />}
 			</div>
 			<div
 				className="stage"

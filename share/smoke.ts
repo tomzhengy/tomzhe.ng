@@ -118,6 +118,7 @@ try {
 		await expect(guest.locator(".grid button")).toHaveCount(1);
 		await guest.locator(".grid button").click();
 		await guest.locator("video").waitFor();
+		await expect(guest.getByRole("button", { name: "Copy image" })).toHaveCount(0);
 		await guest.getByLabel("Close").click();
 		const album = await (await guest.request.get(api + "list")).json();
 		expect(album.media.length).toBe(files.length);
@@ -153,6 +154,19 @@ try {
 		expect(await detail.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(640);
 		expect(requests).toBe(1);
 		await guest.unroute(preview);
+		await guest.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: host });
+		await guest.bringToFront();
+		await guest.getByRole("button", { name: "Copy image" }).click();
+		await expect(guest.getByRole("button", { name: "Copied" })).toBeVisible();
+		const copied = await guest.evaluate(async () => {
+			const [entry] = await navigator.clipboard.read();
+			const image = await createImageBitmap(await entry.getType("image/png"));
+			return [image.width, image.height];
+		});
+		expect(copied).toEqual(await detail.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]));
+		expect((await guest.request.get(host + "/api/" + other.id + "/copy/" + photo.id)).status()).toBe(404);
+		const video = album.media.find((item: { kind: string }) => item.kind === "video");
+		expect((await guest.request.get(api + "copy/" + video.id)).status()).toBe(404);
 		await guest.getByLabel("Close").click();
 		await expect(tile.locator("img")).toHaveAttribute("src", new URL(api + "original/" + photo.id).pathname);
 		expect(await tile.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(640);

@@ -353,6 +353,12 @@ async function handle(req: Request) {
 		.get(gid, id);
 	if (!item) fail();
 	const bucket = remote(id);
+	if (action === "copy" && item.kind === "photo" && item.state === "ready") {
+		// clipboard conversion needs same-origin pixels, even when the preview lives on r2.
+		if (bucket && !(await Bun.file(path(id + ".preview")).exists()))
+			return new Response(bucket.stream("previews/" + id), { headers: { "Content-Type": "image/jpeg" } });
+		return serveFile(req, id + ".preview", "image/jpeg");
+	}
 	if (bucket && (action === "original" || (item.state === "ready" && ["preview", "thumb"].includes(action)))) {
 		const lifetime = action === "preview" && item.kind === "video" ? 3600 : 60;
 		const location = bucket.presign(action + "s/" + id, lifetime);

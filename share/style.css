@@ -487,6 +487,7 @@ input:not([type="file"], [type="checkbox"]) {
 	scroll-margin-bottom: 100px;
 }
 .grid button[aria-pressed="true"]::after {
+	pointer-events: none;
 	content: "";
 	position: absolute;
 	inset: 0;
@@ -596,8 +597,19 @@ input[type="checkbox"] {
 	z-index: 3;
 }
 .counter {
-	padding: 20px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 12px 68px 12px 20px;
+	min-height: 62px;
 	line-height: 22px;
+}
+.copy-image {
+	height: 38px;
+	font-size: 14px;
+}
+.copy-image:hover {
+	color: var(--terra);
 }
 .viewer .icon {
 	background: #14131288;
@@ -626,6 +638,7 @@ body:has(.viewer) .overlay:has(+ .modal) {
 }
 .stage .detail:not(.loaded) {
 	opacity: 0;
+	pointer-events: none;
 }
 .stage:has(.detail.loaded) .placeholder {
 	filter: blur(4px);
