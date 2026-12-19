@@ -593,6 +593,10 @@ function useMosaic(items: Item[], visible: boolean) {
 
 function Trip({ gallery }: { gallery: Gallery }) {
 	const [album, setAlbum] = useState<Album>();
+	const title = album?.title ?? gallery.title;
+	const [renaming, setRenaming] = useState(false);
+	const [renameError, setRenameError] = useState("");
+	const [saving, setSaving] = useState(false);
 	const [share, setShare] = useState(false),
 		[view, setView] = useState(""),
 		[kind, setKind] = useState<Item["kind"] | "all">("all");
@@ -699,7 +703,17 @@ function Trip({ gallery }: { gallery: Gallery }) {
 			{drag && <div className="drag">Drop to upload</div>}
 			<div className="title">
 				<div>
-					<h1>{gallery.title}</h1>
+					<div className="gallery-name">
+						<h1>{title}</h1>
+						{gallery.invite && (
+							<button className="icon" aria-label="Rename gallery" onClick={() => {
+								setRenameError("");
+								setRenaming(true);
+							}}>
+								<Pencil />
+							</button>
+						)}
+					</div>
 					{album && (
 						<p>
 							{photos} {photos === 1 ? "still" : "stills"} · {media.length - photos}{" "}
@@ -744,7 +758,7 @@ function Trip({ gallery }: { gallery: Gallery }) {
 			)}
 			{album && empty && (
 				<button
-					className={"first " + (gallery.title.toLowerCase() === "joshua tree" ? "desert" : "")}
+					className={"first " + (title.toLowerCase() === "joshua tree" ? "desert" : "")}
 					disabled={!!status}
 					onClick={pick}
 				>
@@ -837,6 +851,29 @@ function Trip({ gallery }: { gallery: Gallery }) {
 			)}
 			{view && !!list.length && <Viewer start={view} items={list} close={() => setView("")} refresh={refresh} />}
 			{share && <Invite gallery={gallery} close={() => setShare(false)} />}
+			{renaming && (
+				<Modal title="Rename gallery" close={() => setRenaming(false)}>
+					<form onSubmit={async (e) => {
+						e.preventDefault();
+						const name = new FormData(e.currentTarget).get("title");
+						setSaving(true);
+						try {
+							await api(base + "rename", { title: name });
+							await refresh();
+							setRenaming(false);
+						} catch (err) {
+							setRenameError(message(err));
+						} finally {
+							setSaving(false);
+						}
+					}}>
+						<input aria-label="Gallery name" name="title" defaultValue={title}
+							maxLength={60} required onFocus={(e) => e.target.select()} />
+						{renameError && <p role="alert">{renameError}</p>}
+						<button className="primary" disabled={saving}>Save</button>
+					</form>
+				</Modal>
+			)}
 			{merging && album && (
 				<MergePeople
 					people={album.people}

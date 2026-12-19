@@ -204,6 +204,10 @@ async function handle(req: Request) {
 			db.run("update people set name=? where id=? and gid=?", [label(body.name, 40), id, gid]);
 			return json({ ok: true });
 		}
+		if (action === "rename" && !id && user.owner) {
+			db.run("update galleries set title=? where id=?", [label(body.title), gid]);
+			return json({ ok: true });
+		}
 		if (action === "start") {
 			const name = label(body.name, 255).replace(/[/\\]/g, "_");
 			const kind = /\.(mov|mp4|m4v|webm|mkv)$/i.test(name)
@@ -276,6 +280,7 @@ async function handle(req: Request) {
 			)
 			.all(user.id, user.owner, gid);
 		return json({
+			title: gallery.title,
 			media: media.map(({ tags, ...m }) => ({
 				...m,
 				aspect: m.state === "ready" ? aspect(path(m.id + ".thumb")) : 1,

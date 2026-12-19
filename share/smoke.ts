@@ -64,6 +64,17 @@ try {
 		).toBe(false);
 		const post = (url: string, data: Record<string, unknown> | Buffer) =>
 			guest.request.post(url, { data, headers: { Origin: host } });
+		await expect(guest.getByLabel("Rename gallery")).toHaveCount(0);
+		expect((await post(api + "rename", { title: "Guest edit" })).status()).toBe(404);
+		await admin.getByLabel("Close", { exact: true }).click();
+		await admin.getByRole("button", { name: "Rename gallery" }).click();
+		await admin.getByLabel("Gallery name").fill(" Desert weekend ");
+		await admin.getByRole("button", { name: "Save" }).click();
+		await expect(admin.locator("h1")).toHaveText("Desert weekend");
+		await guest.reload();
+		await expect(guest.locator("h1")).toHaveText("Desert weekend");
+		expect((await (await post(host + "/api/join", { invite: invite.split("=")[1], inspect: true })).json()).title)
+			.toBe("Desert weekend");
 		expect((await post(api + "start", { name: "huge.mov", size: 25000001 })).status()).toBe(507);
 		const other = await (
 			await admin.request.post(host + "/api/create", {

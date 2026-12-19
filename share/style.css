@@ -168,6 +168,16 @@ h2 {
 }
 .title > div:first-child {
 	min-width: 0;
+	max-width: 100%;
+}
+.gallery-name {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+.gallery-name .icon {
+	flex-shrink: 0;
+	color: var(--muted);
 }
 p,
 small,

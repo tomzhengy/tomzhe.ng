@@ -22,4 +22,4 @@ export type Item = {
 	scanned: number;
 };
 export type Person = { id: string; name: string };
-export type Album = { media: Item[]; people: Person[]; available: number };
+export type Album = { title: string; media: Item[]; people: Person[]; available: number };
