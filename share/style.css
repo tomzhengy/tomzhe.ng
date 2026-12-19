@@ -31,6 +31,7 @@
 }
 body {
 	margin: 0;
+	overflow-x: clip;
 	background: var(--paper);
 	color: var(--ink);
 	font:
@@ -437,13 +438,14 @@ input:not([type="file"], [type="checkbox"]) {
 }
 .grid {
 	position: relative;
+	margin-inline: calc(50% - 50vw);
 }
 .grid button {
 	position: absolute;
 	-webkit-tap-highlight-color: transparent;
 }
-.grid img {
-	object-fit: contain;
+.grid button:focus-visible {
+	outline-offset: -3px;
 }
 .grid .suggested,
 .grid time {
@@ -688,9 +690,6 @@ footer .delete {
 	.actions .primary {
 		padding: 0 8px;
 		font-size: 12px;
-	}
-	.grid {
-		margin: 0 -4vw;
 	}
 	.grid .suggested,
 	.grid time {

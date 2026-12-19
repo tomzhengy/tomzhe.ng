@@ -576,19 +576,18 @@ function useMosaic(items: Item[], visible: boolean) {
 		return () => observer.disconnect();
 	}, [visible]);
 
-	const gap = width < 600 ? 3 : 6;
-	const columns = Math.max(2, Math.round(width / 285));
-	const tile = Math.max(0, (width - gap * (columns - 1)) / columns);
+	const columns = Math.max(1, Math.min(items.length, Math.max(2, Math.floor(width / 300))));
+	const tile = width / columns;
 	const heights = Array<number>(columns).fill(0);
 	// place each item in the shortest column while preserving keyboard and viewer order.
 	const positions = items.map((item) => {
 		const top = Math.min(...heights);
 		const column = heights.indexOf(top);
 		const height = tile / (item.aspect || 1);
-		heights[column] += height + gap;
-		return { top, left: column * (tile + gap), width: tile, height };
+		heights[column] += height;
+		return { top, left: column * tile, width: tile, height };
 	});
-	return { grid, positions, height: Math.max(0, Math.max(...heights) - gap) };
+	return { grid, positions, height: Math.max(...heights) };
 }
 
 function Trip({ gallery }: { gallery: Gallery }) {

@@ -224,10 +224,16 @@ try {
 		const checkMosaic = async () => {
 			await expect.poll(() => admin.locator(".grid img").evaluateAll((images) => {
 				const rects = images.map((img) => img.getBoundingClientRect());
-				return images.length > 1 && images.every((el, i) => {
+				return images.length > 1 && Math.abs(rects[0].left) < 0.1 &&
+					Math.abs(Math.max(...rects.map((r) => r.right)) - innerWidth) < 0.1 &&
+					document.documentElement.scrollWidth === innerWidth && images.every((el, i) => {
 					const img = el as HTMLImageElement;
 					const a = rects[i];
 					return img.naturalWidth > 0 && a.width > 0 && a.right <= innerWidth + 1 &&
+						getComputedStyle(img).objectFit === "cover" &&
+						(a.left < 0.1 || rects.some((b) => Math.abs(b.right - a.left) < 0.1)) &&
+						(Math.abs(a.top - rects[0].top) < 0.1 ||
+							rects.some((b) => b.left === a.left && Math.abs(b.bottom - a.top) < 0.1)) &&
 						Math.abs(a.width / a.height - img.naturalWidth / img.naturalHeight) < 0.01 &&
 						rects.slice(i + 1).every((b) => a.right <= b.left || b.right <= a.left ||
 							a.bottom <= b.top || b.bottom <= a.top);
