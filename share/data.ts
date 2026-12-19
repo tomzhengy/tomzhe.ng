@@ -93,6 +93,7 @@ clean();
 setInterval(clean, 3600000).unref();
 
 type Job = Pick<Item, "id" | "kind"> & { gid: string };
+export const activeMedia = new Set<string>();
 let working = false;
 export async function processQueue() {
 	if (working) return;
@@ -105,7 +106,10 @@ export async function processQueue() {
 			if (!job) break;
 			const { id, kind } = job;
 			try {
-				const info = await processMedia(path(id), path(id + ".thumb"), path(id + ".preview"), kind);
+				activeMedia.add(id);
+				const info = await processMedia(path(id), path(id + ".thumb"), path(id + ".preview"), kind)
+					.finally(() => activeMedia.delete(id));
+				if (!db.query("select 1 from media where id=?").get(id)) continue;
 				db.run("update media set state='ready',duration=?,taken=coalesce(?,taken) where id=?", [
 					info.duration,
 					info.takenAt,
@@ -136,7 +140,13 @@ export async function scanQueue() {
 			if (!job) break;
 			const { id, gid, kind } = job;
 			try {
-				const faces = await detectFaces(path(id + ".preview"), kind, root);
+				activeMedia.add(id);
+				const faces = await detectFaces(path(id + ".preview"), kind, root)
+					.finally(() => activeMedia.delete(id));
+				if (!db.query("select 1 from media where id=?").get(id)) {
+					for (const face of faces) rmSync(path(face.file), { force: true });
+					continue;
+				}
 				const people = db
 					.query<{ id: string; embedding: string; name: string }, [string]>(
 						"select id,embedding,name from people where gid=?",

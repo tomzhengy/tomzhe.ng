@@ -232,8 +232,28 @@ try {
 		expect(db.query("select count(*) n from tags where person='keep'").get()).toEqual({ n: 2 });
 		expect(db.query("select person from face_examples where id='copy'").get()).toEqual({ person: "keep" });
 		expect(db.query("select name from people where id='outside'").get()).toEqual({ name: "Other" });
-		db.close();
 		await admin.getByText("Clear", { exact: true }).click();
+		const ownerId = (db.query("select id from users where owner=1").get() as {id: string}).id;
+		db.run("update media set uid=? where id=?", [ownerId, id]);
+		expect((await post(api + "delete/" + id, {})).status()).toBe(404);
+		const wrongGallery = await admin.request.post(host + "/api/" + other.id + "/delete/" + id, {
+			data: {}, headers: { Origin: host },
+		});
+		expect(wrongGallery.status()).toBe(404);
+		await admin.getByRole("button", { name: "large.webp", exact: true }).click();
+		await admin.getByRole("button", { name: "Delete", exact: true }).click();
+		await admin.getByText("Cancel", { exact: true }).click();
+		expect(await Bun.file(join(tmp, id)).exists()).toBe(true);
+		await admin.getByRole("button", { name: "Delete", exact: true }).click();
+		await admin.getByText("Delete permanently").click();
+		await expect(admin.getByRole("button", { name: "large.webp", exact: true })).toHaveCount(0);
+		for (const suffix of ["", ".thumb", ".preview"]) {
+			expect(await Bun.file(join(tmp, id + suffix)).exists()).toBe(false);
+		}
+		expect((await guest.request.get(api + "original/" + id)).status()).toBe(404);
+		expect((await post(api + "delete/" + videoId, {})).ok()).toBe(true);
+		expect(db.query("select count(*) n from tags where person='keep'").get()).toEqual({ n: 1 });
+		db.close();
 		await admin.getByRole("button", { name: "Share" }).click();
 		await admin.getByText("Reset access").click();
 		await admin.getByText("Remove guests and replace link").click();

@@ -2,7 +2,7 @@ import { appendFileSync, statSync, truncateSync } from "node:fs";
 import { archive } from "./archive";
 import { r2 } from "./r2";
 import { suggest } from "./suggest";
-import { attachment, remote, syncStorage } from "./storage";
+import { attachment, cleanDeletions, deleteMedia, remote, syncStorage } from "./storage";
 import { db, ownerKey, canWrite, available, path, token, processQueue, scanQueue, mergePeople } from "./data";
 import type { Item, Gallery } from "./types";
 
@@ -182,6 +182,11 @@ async function handle(req: Request) {
 		return json({ ids });
 	}
 	if (post) {
+		if (action === "delete" && id) {
+			if (!deleteMedia(gid, id, user.id, user.owner)) fail();
+			void cleanDeletions();
+			return json({ ok: true });
+		}
 		if (action === "reset" && user.owner) {
 			db.transaction(() => {
 				db.run("update galleries set invite=? where id=?", [token(), gid]);
@@ -263,14 +268,14 @@ async function handle(req: Request) {
 	}
 	if (action === "list") {
 		const media = db
-			.query<Item & { tags: string | null }, [string]>(
+			.query<Item & { tags: string | null }, [string, number, string]>(
 				`select media.id,media.name,kind,duration,taken,state,size,scanned,users.name uploader,
-   (select group_concat(person) from tags where tags.media=media.id) tags
+   (uid=? or ?) canDelete, (select group_concat(person) from tags where tags.media=media.id) tags
    from media join users on uid=users.id where gid=? and state!='uploading' order by taken desc,media.rowid desc`,
 			)
-			.all(gid);
+			.all(user.id, user.owner, gid);
 		return json({
-			media: media.map(({ tags, ...m }) => ({ ...m, people: tags?.split(",") ?? [] })),
+			media: media.map(({ tags, ...m }) => ({ ...m, canDelete: !!m.canDelete, people: tags?.split(",") ?? [] })),
 			people: db.query("select id,name from people where gid=? order by rowid").all(gid),
 			available: available(gid),
 		});
@@ -355,6 +360,8 @@ Bun.serve({
 });
 void processQueue();
 void scanQueue();
+void cleanDeletions();
+setInterval(cleanDeletions, 15000).unref();
 if (r2) {
 	void syncStorage();
 	setInterval(syncStorage, 5000).unref();

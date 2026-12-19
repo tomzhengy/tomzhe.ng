@@ -12,6 +12,7 @@ export type Item = {
 	name: string;
 	kind: "photo" | "video";
 	uploader: string;
+	canDelete: boolean;
 	size: number;
 	duration: number | null;
 	state: "pending" | "ready" | "failed";

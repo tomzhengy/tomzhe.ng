@@ -523,6 +523,9 @@ input[type="checkbox"] {
 .viewer .icon {
 	background: #14131288;
 }
+body:has(.viewer) .overlay:has(+ .modal) {
+	z-index: 3;
+}
 .stage {
 	flex: 1;
 	min-height: 0;
@@ -579,6 +582,20 @@ footer span {
 }
 footer .button {
 	border-color: #ffffff44;
+}
+footer .delete {
+	margin-left: auto;
+	flex-shrink: 0;
+}
+.delete-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 24px;
+}
+.delete-actions .primary {
+	width: auto;
 }
 .sr {
 	position: absolute;

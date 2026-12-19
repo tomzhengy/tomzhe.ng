@@ -19,6 +19,9 @@ function storage(configPath: string) {
 
 	return {
 		origin: new URL(endpoint).origin,
+		async remove(key: string) {
+			await client.delete(key);
+		},
 		async upload(key: string, localPath: string, contentType: string, contentDisposition?: string): Promise<void> {
 			const source = Bun.file(localPath);
 			const { size } = await source.stat();

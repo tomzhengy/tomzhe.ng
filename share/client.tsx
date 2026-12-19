@@ -10,6 +10,7 @@ import {
 	Check,
 	Copy,
 	Download,
+	Trash2,
 	Link2,
 	Sun,
 	Moon,
@@ -341,8 +342,25 @@ function Photo({ item }: { item: Item }) {
 		</>
 	);
 }
-function Viewer({ items, start, close }: { items: Item[]; start: string; close: () => void }) {
+function Viewer({ items, start, close, refresh }: {
+	items: Item[]; start: string; close: () => void; refresh: () => void;
+}) {
 	const [id, setId] = useState(start);
+	const [confirm, setConfirm] = useState<Item>();
+	const [deleting, setDeleting] = useState(false);
+	const [error, setError] = useState("");
+	async function remove() {
+		if (!confirm || deleting) return;
+		setDeleting(true);
+		try {
+			await api(base + "delete/" + confirm.id, {});
+			close();
+			refresh();
+		} catch (err) {
+			setError(message(err));
+			setDeleting(false);
+		}
+	}
 	const index = Math.max(
 		0,
 		items.findIndex((i) => i.id === id),
@@ -354,7 +372,7 @@ function Viewer({ items, start, close }: { items: Item[]; start: string; close: 
 	}
 	useEffect(() => {
 		const key = (e: KeyboardEvent) => {
-			if (e.target instanceof HTMLVideoElement) return;
+			if (confirm || e.target instanceof HTMLVideoElement) return;
 			if (e.key === "ArrowLeft") next(-1);
 			if (e.key === "ArrowRight") next(1);
 		};
@@ -405,11 +423,30 @@ function Viewer({ items, start, close }: { items: Item[]; start: string; close: 
 						{item.uploader} · {date(item.taken)} · {size(item.size)}
 					</span>
 				</div>
-				<a className="button" download href={base + "original/" + id}>
+				{item.canDelete && (
+					<button className="icon delete" aria-label="Delete" onClick={() => {
+						setError("");
+						setConfirm(item);
+					}}>
+						<Trash2 />
+					</button>
+				)}
+				<a className="button" download href={base + "original/" + item.id}>
 					<Download />
 					Original
 				</a>
 			</footer>
+			{confirm && (
+				<Modal title={confirm.kind === "photo" ? "Delete still?" : "Delete video?"}
+					close={() => !deleting && setConfirm(undefined)}>
+					<p>This permanently deletes {confirm.name} for everyone in the gallery.</p>
+					{error && <p role="alert">{error}</p>}
+					<div className="delete-actions">
+						<button className="button" disabled={deleting} onClick={() => setConfirm(undefined)}>Cancel</button>
+						<button className="primary" disabled={deleting} onClick={remove}>Delete permanently</button>
+					</div>
+				</Modal>
+			)}
 		</Modal>
 	);
 }
@@ -769,7 +806,7 @@ function Trip({ gallery }: { gallery: Gallery }) {
 					{!list.length && !looking && <p>No matches. Try fewer filters.</p>}
 				</>
 			)}
-			{view && !!list.length && <Viewer start={view} items={list} close={() => setView("")} />}
+			{view && !!list.length && <Viewer start={view} items={list} close={() => setView("")} refresh={refresh} />}
 			{share && <Invite gallery={gallery} close={() => setShare(false)} />}
 			{merging && album && (
 				<MergePeople
