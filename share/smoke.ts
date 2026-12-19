@@ -224,25 +224,31 @@ try {
 		const checkMosaic = async () => {
 			await expect.poll(() => admin.locator(".grid img").evaluateAll((images) => {
 				const rects = images.map((img) => img.getBoundingClientRect());
-				return images.length > 1 && Math.abs(rects[0].left) < 0.1 &&
-					Math.abs(Math.max(...rects.map((r) => r.right)) - innerWidth) < 0.1 &&
+				const gap = innerWidth < 600 ? 3 : 6;
+				const near = (a: number, b: number) => Math.abs(a - b) < 0.1;
+				const staggered = new Set(rects.map((r) => Math.round(r.top))).size > 1;
+				const gutter = rects.some((a) => rects.some((b) => near(b.left - a.right, gap)));
+				const steppedSide = rects.some((a) => rects.some((b) => near(b.top - a.bottom, gap) &&
+					!near(a.width, b.width) && (near(a.left, b.left) || near(a.right, b.right))));
+				return gutter && staggered && (innerWidth > 600 || steppedSide) &&
 					document.documentElement.scrollWidth === innerWidth && images.every((el, i) => {
 					const img = el as HTMLImageElement;
 					const a = rects[i];
-					return img.naturalWidth > 0 && a.width > 0 && a.right <= innerWidth + 1 &&
+					return img.naturalWidth > 0 && a.width > 0 && a.left > 0 && a.right < innerWidth &&
 						getComputedStyle(img).objectFit === "cover" &&
-						(a.left < 0.1 || rects.some((b) => Math.abs(b.right - a.left) < 0.1)) &&
-						(Math.abs(a.top - rects[0].top) < 0.1 ||
-							rects.some((b) => b.left === a.left && Math.abs(b.bottom - a.top) < 0.1)) &&
 						Math.abs(a.width / a.height - img.naturalWidth / img.naturalHeight) < 0.01 &&
-						rects.slice(i + 1).every((b) => a.right <= b.left || b.right <= a.left ||
-							a.bottom <= b.top || b.bottom <= a.top);
+						rects.slice(i + 1).every((b) => Math.max(b.left - a.right, a.left - b.right,
+							b.top - a.bottom, a.top - b.bottom) >= gap - 0.1);
 				}) && rects.some((a) => a.height > a.width) && rects.some((a) => a.height < a.width);
 			})).toBe(true);
 		};
 		await checkMosaic();
+		const order = () => admin.locator(".grid button").evaluateAll((buttons) =>
+			buttons.map((button) => button.getAttribute("aria-label")));
+		const desktopOrder = await order();
 		await admin.setViewportSize({width: 390, height: 844});
 		await checkMosaic();
+		expect(await order()).toEqual(desktopOrder);
 		await admin.setViewportSize({width: 1280, height: 820});
 		await admin.getByRole("button", { name: "Casey", exact: true }).click();
 		await expect(admin.locator(".grid .suggested")).toHaveCount(1);

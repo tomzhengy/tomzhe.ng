@@ -576,18 +576,36 @@ function useMosaic(items: Item[], visible: boolean) {
 		return () => observer.disconnect();
 	}, [visible]);
 
-	const columns = Math.max(1, Math.min(items.length, Math.max(2, Math.floor(width / 300))));
-	const tile = width / columns;
-	const heights = Array<number>(columns).fill(0);
-	// place each item in the shortest column while preserving keyboard and viewer order.
+	if (!items.length || !width) return { grid, positions: [], height: 0 };
+	const gap = width < 600 ? 3 : 6;
+	const columns = Math.min(items.length, 5, Math.max(2, Math.round(width / 320)));
+	const usable = width - gap * (columns - 1);
+	const unit = usable / columns;
+	if (columns === 1) {
+		const tile = Math.min(width, 660, 640 * (items[0].aspect || 1));
+		const height = tile / (items[0].aspect || 1);
+		return { grid, positions: [{ top: 0, left: (width - tile) / 2, width: tile, height }], height };
+	}
+	// stagger the skyline and vary column widths without breaking the interior seams.
+	const weights = [1.04, 0.92, 1.12, 0.96, 1].slice(0, columns);
+	const total = weights.reduce((sum, w) => sum + w, 0);
+	const widths = weights.map((w) => usable * w / total);
+	const heights = [0.17, 0, 0.24, 0.08, 0.19].slice(0, columns).map((h) => h * unit);
+	const counts = Array<number>(columns).fill(0);
 	const positions = items.map((item) => {
 		const top = Math.min(...heights);
 		const column = heights.indexOf(top);
+		const left = widths.slice(0, column).reduce((sum, w) => sum + w + gap, 0);
+		// only the outside edge steps in and out. the inside edge stays aligned.
+		const outer = column === 0 || column === columns - 1;
+		const step = (counts[column]++ + (column === 0 ? 0 : 1)) % 4;
+		const inset = outer ? [0.1, 0, 0.16, 0.04][step] * unit : 0;
+		const tile = widths[column] - inset;
 		const height = tile / (item.aspect || 1);
-		heights[column] += height;
-		return { top, left: column * tile, width: tile, height };
+		heights[column] += height + gap;
+		return { top, left: left + (column === 0 ? inset : 0), width: tile, height };
 	});
-	return { grid, positions, height: Math.max(...heights) };
+	return { grid, positions, height: Math.max(...heights) - gap };
 }
 
 function Trip({ gallery }: { gallery: Gallery }) {
@@ -674,11 +692,12 @@ function Trip({ gallery }: { gallery: Gallery }) {
 	}
 	const suggestions = useSuggestions(gallery.invite ? filter : [], media);
 	const looking = gallery.invite && kind !== "video" && filter.some((id) => !suggestions.has(id));
+	// random upload ids give the mosaic a stable shuffle across polls and reloads.
 	const list = media.filter(
 		(m) =>
 			(kind === "all" || m.kind === kind) &&
 			filter.every((id) => m.people.includes(id) || suggestions.get(id)?.has(m.id)),
-	);
+	).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 	const photos = media.filter((m) => m.kind === "photo").length;
 	const pick = () => input.current?.click();
 	const empty = !media.length;

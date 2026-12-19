@@ -31,7 +31,6 @@
 }
 body {
 	margin: 0;
-	overflow-x: clip;
 	background: var(--paper);
 	color: var(--ink);
 	font:
@@ -438,7 +437,7 @@ input:not([type="file"], [type="checkbox"]) {
 }
 .grid {
 	position: relative;
-	margin-inline: calc(50% - 50vw);
+	margin-top: clamp(8px, 1.4vw, 24px);
 }
 .grid button {
 	position: absolute;
