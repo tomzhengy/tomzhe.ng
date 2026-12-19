@@ -27,6 +27,7 @@ test("private storage verifies uploads and reads lazily through a local s3 endpo
 	let gets = 0;
 	let wrongSize = false;
 	let type = "";
+	let disposition = "";
 	const server = Bun.serve({
 		hostname: "127.0.0.1", port: 0,
 		async fetch(req) {
@@ -37,11 +38,16 @@ test("private storage verifies uploads and reads lazily through a local s3 endpo
 			}
 			if (req.method === "POST" && searchParams.has("uploads")) {
 				type = req.headers.get("content-type") ?? "";
+				disposition = req.headers.get("content-disposition") ?? "";
 				return new Response("<InitiateMultipartUploadResult><UploadId>abc</UploadId></InitiateMultipartUploadResult>");
 			}
 			if (req.method === "PUT") {
 				const part = Number(searchParams.get("partNumber"));
-				if (part) parts[part - 1] = await req.bytes();
+				if (part) {
+					// hold the network open until both upload slots fill.
+					await Bun.sleep(150);
+					parts[part - 1] = await req.bytes();
+				}
 				else {
 					object = Buffer.from(await req.bytes());
 					type = req.headers.get("content-type") ?? "";
@@ -82,12 +88,14 @@ test("private storage verifies uploads and reads lazily through a local s3 endpo
 		expect(url.searchParams.get("X-Amz-Expires")).toBe("60");
 		expect(await (await fetch(url)).text()).toBe("photo");
 
-		const video = Buffer.alloc(16 * 1024 * 1024 + 128, 3);
+		const partSize = 16 * 1024 * 1024;
+		const video = Buffer.alloc(4 * partSize + 128, 3);
 		video.fill(5, video.length - 128);
 		await Bun.write(source, video);
-		await r2.upload(key, source, "video/mp4");
+		await r2.upload(key, source, "video/mp4", "attachment");
 		expect(type).toBe("video/mp4");
-		expect(parts.map(p => p.length)).toEqual([16 * 1024 * 1024, 128]);
+		expect(disposition).toBe("attachment");
+		expect(parts.map(p => p.length)).toEqual([partSize, partSize, partSize, partSize, 128]);
 		expect(object.equals(video)).toBe(true);
 
 		wrongSize = true;

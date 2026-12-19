@@ -14,7 +14,6 @@ function storage(configPath: string) {
 	}
 	const client = new Bun.S3Client({
 		endpoint, accessKeyId, secretAccessKey, bucket, region: "auto",
-		partSize: 16 * 1024 * 1024, queueSize: 2, retry: 3,
 	});
 
 	return {
@@ -25,8 +24,18 @@ function storage(configPath: string) {
 		async upload(key: string, localPath: string, contentType: string, contentDisposition?: string): Promise<void> {
 			const source = Bun.file(localPath);
 			const { size } = await source.stat();
-			// bun streams disk files into multipart uploads. verify with a separate head.
-			await client.write(key, source, { type: contentType, contentDisposition });
+			// wait for backpressure explicitly so slow multipart uploads resume when a slot opens.
+			const writer = client.file(key).writer({
+				type: contentType, contentDisposition,
+				partSize: 16 * 1024 * 1024, queueSize: 2, retry: 3,
+			});
+			try {
+				for await (const chunk of source.stream()) await writer.write(chunk);
+			} catch (error) {
+				await writer.end(error instanceof Error ? error : new Error("R2 upload interrupted"));
+				throw error;
+			}
+			await writer.end();
 			if ((await client.stat(key)).size !== size) throw new Error("R2 upload size mismatch");
 		},
 		stream(key: string): ReadableStream<Uint8Array> {
