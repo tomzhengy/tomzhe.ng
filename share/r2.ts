@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { AwsClient } from "aws4fetch";
 
 function storage(configPath: string) {
 	let config;
@@ -15,6 +16,7 @@ function storage(configPath: string) {
 	const client = new Bun.S3Client({
 		endpoint, accessKeyId, secretAccessKey, bucket, region: "auto",
 	});
+	const signer = new AwsClient({ accessKeyId, secretAccessKey, service: "s3", region: "auto" });
 
 	return {
 		origin: new URL(endpoint).origin,
@@ -55,6 +57,14 @@ function storage(configPath: string) {
 		},
 		presign(key: string, expiresIn = 60): string {
 			return client.presign(key, { method: "GET", expiresIn });
+		},
+		async inlinePhoto(id: string, type: string, expiresIn: number) {
+			// override the download headers only for this signed display request.
+			const url = new URL("/" + bucket + "/originals/" + id, endpoint);
+			url.searchParams.set("X-Amz-Expires", String(expiresIn));
+			url.searchParams.set("response-content-type", type);
+			url.searchParams.set("response-content-disposition", "inline");
+			return (await signer.sign(url, { aws: { signQuery: true } })).url;
 		},
 	};
 }

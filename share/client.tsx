@@ -316,14 +316,28 @@ function Invite({ gallery, close }: { gallery: Gallery; close: () => void }) {
 		</Modal>
 	);
 }
-function preloadPhoto(item: Item) {
+type Sources = { preview: string; full: string | null };
+const displayURLs = new Map<string, Promise<Sources>>();
+function photoSources(id: string) {
+	const cached = displayURLs.get(id);
+	if (cached) return cached;
+	const request = api<Sources>(base + "display/" + id)
+		.catch(() => ({ preview: base + "preview/" + id, full: null }));
+	displayURLs.set(id, request);
+	// recheck staged photos sooner so they pick up r2 links after the upload finishes.
+	void request.then(({ preview }) => {
+		window.setTimeout(() => displayURLs.delete(id), preview.startsWith("/") ? 15_000 : 240_000);
+	});
+	return request;
+}
+async function preloadPhoto(item: Item) {
 	if (item.kind !== "photo" || item.state !== "ready") return;
 	const image = new Image();
 	image.fetchPriority = "low";
-	image.src = base + "preview/" + item.id;
+	image.src = (await photoSources(item.id)).preview;
 }
 // wait for scrolling to settle, then give previews priority over large originals.
-type Upgrade = { src: string; original: boolean; show: (src: string) => void };
+type Upgrade = { id: string; original: boolean; show: (src: string) => void };
 const upgrades = new WeakMap<HTMLImageElement, Upgrade>();
 const visible = new Set<HTMLImageElement>();
 let loading = 0;
@@ -342,12 +356,15 @@ function scheduleUpgrade() {
 		loading++;
 		scheduleUpgrade();
 		try {
+			const sources = await photoSources(job.id);
+			const src = job.original ? sources.full : sources.preview;
+			if (!src || upgrades.get(tile) !== job) return;
 			const image = new Image();
 			image.fetchPriority = "low";
 			image.decoding = "async";
-			image.src = job.src;
+			image.src = src;
 			await image.decode();
-			if (upgrades.get(tile) === job) job.show(job.src);
+			if (upgrades.get(tile) === job) job.show(src);
 		} catch {
 			// leave the previous image in place if the next format cannot be decoded.
 		} finally {
@@ -368,21 +385,30 @@ document.addEventListener("visibilitychange", scheduleUpgrade);
 window.addEventListener("scroll", scheduleUpgrade, { passive: true });
 
 function MosaicImage({ item }: { item: Item }) {
-	const thumb = base + "thumb/" + item.id;
-	const preview = base + "preview/" + item.id;
-	const [src, setSrc] = useState(thumb);
+	const [{ src, stage }, setImage] = useState({ src: base + "thumb/" + item.id, stage: "thumb" });
 	const [loaded, setLoaded] = useState(false);
 	const ref = useRef<HTMLImageElement>(null);
+	async function refreshSource() {
+		if (stage === "thumb") return;
+		const sources = await photoSources(item.id);
+		const next = stage === "full" ? sources.full : sources.preview;
+		if (next && next !== src) {
+			setImage((current) => current.src === src ? { src: next, stage } : current);
+		}
+	}
 	useEffect(() => {
 		if (!loaded || item.kind !== "photo") return;
-		if (src !== thumb && src !== preview) return;
-		const original = src === preview;
+		if (stage === "full") return;
+		const original = stage === "preview";
 		if (original) {
 			const { connection } = navigator as Navigator & { connection?: { saveData: boolean } };
-			if (connection?.saveData || !/\.(jpe?g|png|webp|avif)$/i.test(item.name)) return;
+			if (connection?.saveData) return;
 		}
 		const tile = ref.current!;
-		upgrades.set(tile, { src: original ? base + "original/" + item.id : preview, original, show: setSrc });
+		upgrades.set(tile, {
+			id: item.id, original,
+			show: (src) => setImage({ src, stage: original ? "full" : "preview" }),
+		});
 		observer.observe(tile);
 		return () => {
 			observer.unobserve(tile);
@@ -390,7 +416,7 @@ function MosaicImage({ item }: { item: Item }) {
 			visible.delete(tile);
 			scheduleUpgrade();
 		};
-	}, [loaded, src, item.kind, item.name, item.id, thumb, preview]);
+	}, [loaded, stage, item.kind, item.id]);
 	return (
 		<img
 			ref={ref}
@@ -400,19 +426,25 @@ function MosaicImage({ item }: { item: Item }) {
 			alt=""
 			className={loaded ? "loaded" : ""}
 			onLoad={() => setLoaded(true)}
+			onPointerEnter={refreshSource}
 		/>
 	);
 }
 function Photo({ item }: { item: Item }) {
 	const [ready, setReady] = useState(false);
+	const [src, setSrc] = useState<string>();
+	useEffect(() => {
+		void photoSources(item.id).then((sources) => setSrc(sources.preview));
+	}, [item.id]);
 	return (
 		<>
 			<img className="placeholder" src={base + "thumb/" + item.id} alt="" />
 			<img
 				className={ready ? "detail loaded" : "detail"}
-				src={base + "preview/" + item.id}
+				src={src}
 				alt={item.name}
 				fetchPriority="high"
+				onPointerEnter={async () => setSrc((await photoSources(item.id)).preview)}
 				onLoad={(event) => {
 					const image = event.currentTarget;
 					void image.decode().then(

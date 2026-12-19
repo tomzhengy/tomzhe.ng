@@ -87,6 +87,13 @@ test("private storage verifies uploads and reads lazily through a local s3 endpo
 		expect(url.origin).toBe(server.url.origin);
 		expect(url.searchParams.get("X-Amz-Expires")).toBe("60");
 		expect(await (await fetch(url)).text()).toBe("photo");
+		const display = new URL(await r2.inlinePhoto("item", "image/png", 300));
+		expect(display.pathname).toBe("/private/originals/item");
+		expect(display.searchParams.get("response-content-type")).toBe("image/png");
+		expect(display.searchParams.get("response-content-disposition")).toBe("inline");
+		expect(display.searchParams.get("X-Amz-Expires")).toBe("300");
+		expect(display.searchParams.has("X-Amz-Signature")).toBe(true);
+		expect(await (await fetch(display)).text()).toBe("photo");
 
 		const partSize = 16 * 1024 * 1024;
 		const video = Buffer.alloc(4 * partSize + 128, 3);

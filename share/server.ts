@@ -353,6 +353,22 @@ async function handle(req: Request) {
 		.get(gid, id);
 	if (!item) fail();
 	const bucket = remote(id);
+	if (action === "display" || action === "inline") {
+		if (item.kind !== "photo" || item.state !== "ready") fail();
+		const ext = item.name.split(".").pop()!.toLowerCase();
+		const type = /^(jpe?g|png|webp|avif)$/.test(ext) ? "image/" + (ext === "jpg" ? "jpeg" : ext) : null;
+		const lifetime = 300;
+		if (action === "inline") {
+			if (!type) fail();
+			if (bucket) return Response.redirect(await bucket.inlinePhoto(id, type, lifetime), 307);
+			return serveFile(req, id, type);
+		}
+		// native image menus can re-fetch the displayed url outside the browser session.
+		return json({
+			preview: bucket ? bucket.presign("previews/" + id, lifetime) : `/api/${gid}/preview/${id}`,
+			full: !type ? null : bucket ? await bucket.inlinePhoto(id, type, lifetime) : `/api/${gid}/inline/${id}`,
+		});
+	}
 	if (action === "copy" && item.kind === "photo" && item.state === "ready") {
 		// clipboard conversion needs same-origin pixels, even when the preview lives on r2.
 		if (bucket && !(await Bun.file(path(id + ".preview")).exists()))

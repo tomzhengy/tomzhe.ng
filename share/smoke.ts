@@ -168,7 +168,18 @@ try {
 		const video = album.media.find((item: { kind: string }) => item.kind === "video");
 		expect((await guest.request.get(api + "copy/" + video.id)).status()).toBe(404);
 		await guest.getByLabel("Close").click();
-		await expect(tile.locator("img")).toHaveAttribute("src", new URL(api + "original/" + photo.id).pathname);
+		await expect(tile.locator("img")).toHaveAttribute("src", new URL(api + "inline/" + photo.id).pathname);
+		const imageURL = await tile.locator("img").evaluate((img: HTMLImageElement) => img.currentSrc);
+		const inline = await guest.request.get(imageURL);
+		expect(inline.headers()["content-type"]).toBe("image/webp");
+		expect(inline.headers()["content-disposition"]).toBeUndefined();
+		expect((await inline.body()).equals(readFileSync(files[0]))).toBe(true);
+		expect((await guest.request.head(api + "original/" + photo.id)).headers()["content-disposition"]).toContain("attachment");
+		for (const action of ["display", "inline"]) {
+			expect((await guest.request.get(host + "/api/" + other.id + "/" + action + "/" + photo.id)).status()).toBe(404);
+			expect((await guest.request.get(api + action + "/" + video.id)).status()).toBe(404);
+			expect((await fetch(api + action + "/" + photo.id)).status).toBe(401);
+		}
 		expect(await tile.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(640);
 		expect(await tile.boundingBox()).toEqual(bounds);
 		for (const f of album.media) {
