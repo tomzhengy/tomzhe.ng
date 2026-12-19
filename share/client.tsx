@@ -322,6 +322,87 @@ function preloadPhoto(item: Item) {
 	image.fetchPriority = "low";
 	image.src = base + "preview/" + item.id;
 }
+// wait for scrolling to settle, then give previews priority over large originals.
+type Upgrade = { src: string; original: boolean; show: (src: string) => void };
+const upgrades = new WeakMap<HTMLImageElement, Upgrade>();
+const visible = new Set<HTMLImageElement>();
+let loading = 0;
+let delay: number;
+function scheduleUpgrade() {
+	window.clearTimeout(delay);
+	if (document.hidden || !visible.size) return;
+	const tiles = Array.from(visible);
+	const preview = tiles.find((tile) => !upgrades.get(tile)!.original);
+	const tile = preview ?? tiles[0];
+	const job = upgrades.get(tile)!;
+	if (loading >= (job.original ? 1 : 2)) return;
+	delay = window.setTimeout(async () => {
+		visible.delete(tile);
+		observer.unobserve(tile);
+		loading++;
+		scheduleUpgrade();
+		try {
+			const image = new Image();
+			image.fetchPriority = "low";
+			image.decoding = "async";
+			image.src = job.src;
+			await image.decode();
+			if (upgrades.get(tile) === job) job.show(job.src);
+		} catch {
+			// leave the previous image in place if the next format cannot be decoded.
+		} finally {
+			loading--;
+			scheduleUpgrade();
+		}
+	}, job.original ? 1200 : 180);
+}
+const observer = new IntersectionObserver((entries) => {
+	for (const entry of entries) {
+		const tile = entry.target as HTMLImageElement;
+		if (entry.isIntersecting && upgrades.has(tile)) visible.add(tile);
+		else visible.delete(tile);
+	}
+	scheduleUpgrade();
+});
+document.addEventListener("visibilitychange", scheduleUpgrade);
+window.addEventListener("scroll", scheduleUpgrade, { passive: true });
+
+function MosaicImage({ item }: { item: Item }) {
+	const thumb = base + "thumb/" + item.id;
+	const preview = base + "preview/" + item.id;
+	const [src, setSrc] = useState(thumb);
+	const [loaded, setLoaded] = useState(false);
+	const ref = useRef<HTMLImageElement>(null);
+	useEffect(() => {
+		if (!loaded || item.kind !== "photo") return;
+		if (src !== thumb && src !== preview) return;
+		const original = src === preview;
+		if (original) {
+			const { connection } = navigator as Navigator & { connection?: { saveData: boolean } };
+			if (connection?.saveData || !/\.(jpe?g|png|webp|avif)$/i.test(item.name)) return;
+		}
+		const tile = ref.current!;
+		upgrades.set(tile, { src: original ? base + "original/" + item.id : preview, original, show: setSrc });
+		observer.observe(tile);
+		return () => {
+			observer.unobserve(tile);
+			upgrades.delete(tile);
+			visible.delete(tile);
+			scheduleUpgrade();
+		};
+	}, [loaded, src, item.kind, item.name, item.id, thumb, preview]);
+	return (
+		<img
+			ref={ref}
+			loading="lazy"
+			decoding="async"
+			src={src}
+			alt=""
+			className={loaded ? "loaded" : ""}
+			onLoad={() => setLoaded(true)}
+		/>
+	);
+}
 function Photo({ item }: { item: Item }) {
 	const [ready, setReady] = useState(false);
 	return (
@@ -916,13 +997,7 @@ function Trip({ gallery }: { gallery: Gallery }) {
 								onClick={() => choose(m.id)}
 							>
 								{m.state === "ready" ? (
-									<img
-										loading="lazy"
-										decoding="async"
-										src={base + "thumb/" + m.id}
-										alt=""
-										onLoad={(event) => event.currentTarget.classList.add("loaded")}
-									/>
+									<MosaicImage item={m} />
 								) : m.state === "pending" ? (
 									<Loader className="spin" />
 								) : (

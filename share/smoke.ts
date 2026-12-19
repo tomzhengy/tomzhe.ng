@@ -119,14 +119,12 @@ try {
 		await guest.locator(".grid button").click();
 		await guest.locator("video").waitFor();
 		await guest.getByLabel("Close").click();
-		await guest.getByRole("button", { name: "All", exact: true }).click();
 		const album = await (await guest.request.get(api + "list")).json();
 		expect(album.media.length).toBe(files.length);
 		const photo = album.media.find((item: { name: string }) => item.name === "desert.webp");
 		const preview = api + "preview/" + photo.id;
 		const tile = guest.getByRole("button", { name: photo.name, exact: true });
-		await expect(tile.locator("img")).toHaveCSS("opacity", "1");
-		// hold the larger image until the thumbnail is visible in the viewer.
+		// the mosaic should start a preview on its own and share it with the viewer.
 		const gate = Promise.withResolvers<void>();
 		let requests = 0;
 		await guest.route(preview, async (route) => {
@@ -134,8 +132,13 @@ try {
 			await gate.promise;
 			await route.continue();
 		});
-		await tile.hover();
+		await guest.mouse.move(0, 0);
+		await guest.getByRole("button", { name: "All", exact: true }).click();
+		await expect(tile.locator("img")).toHaveCSS("opacity", "1");
 		await expect.poll(() => requests).toBe(1);
+		const bounds = await tile.boundingBox();
+		await expect(tile.locator("img")).toHaveJSProperty("naturalWidth", 640);
+		await tile.hover();
 		await tile.click();
 		const placeholder = guest.locator(".stage .placeholder");
 		const detail = guest.locator(".stage .detail");
@@ -151,6 +154,9 @@ try {
 		expect(requests).toBe(1);
 		await guest.unroute(preview);
 		await guest.getByLabel("Close").click();
+		await expect(tile.locator("img")).toHaveAttribute("src", new URL(api + "original/" + photo.id).pathname);
+		expect(await tile.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(640);
+		expect(await tile.boundingBox()).toEqual(bounds);
 		for (const f of album.media) {
 			const original = readFileSync(files.find((path) => path.endsWith(f.name))!);
 			const download = await guest.request.get(api + "original/" + f.id);
