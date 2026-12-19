@@ -168,7 +168,12 @@ try {
 		}
 		// simulate an interrupted transfer and a lost response on the last chunk.
 		const block = Buffer.alloc(8388608);
-		const pic = readFileSync(files[0]);
+		const portrait = Bun.spawnSync([
+			"ffmpeg", "-loglevel", "error", "-i", files[0], "-vf", "transpose=1",
+			"-f", "image2pipe", "-vcodec", "png", "-",
+		]);
+		expect(portrait.exitCode).toBe(0);
+		const pic = Buffer.from(portrait.stdout);
 		pic.copy(block);
 		const { id } = await (
 			await post(api + "start", { name: "large.webp", size: block.length + 10 })
@@ -205,6 +210,23 @@ try {
 		await expect.poll(() => db.query("select state from media where id=?").get(id)).toEqual({state: "ready"});
 		await admin.route(api + "suggest/keep", (route) => route.fulfill({ json: { ids: [id] } }));
 		await admin.reload();
+		const checkMosaic = async () => {
+			await expect.poll(() => admin.locator(".grid img").evaluateAll((images) => {
+				const rects = images.map((img) => img.getBoundingClientRect());
+				return images.length > 1 && images.every((el, i) => {
+					const img = el as HTMLImageElement;
+					const a = rects[i];
+					return img.naturalWidth > 0 && a.width > 0 && a.right <= innerWidth + 1 &&
+						Math.abs(a.width / a.height - img.naturalWidth / img.naturalHeight) < 0.01 &&
+						rects.slice(i + 1).every((b) => a.right <= b.left || b.right <= a.left ||
+							a.bottom <= b.top || b.bottom <= a.top);
+				}) && rects.some((a) => a.height > a.width) && rects.some((a) => a.height < a.width);
+			})).toBe(true);
+		};
+		await checkMosaic();
+		await admin.setViewportSize({width: 390, height: 844});
+		await checkMosaic();
+		await admin.setViewportSize({width: 1280, height: 820});
 		await admin.getByRole("button", { name: "Casey", exact: true }).click();
 		await expect(admin.locator(".grid .suggested")).toHaveCount(1);
 		await expect(admin.locator(".grid img")).toHaveCount(2);

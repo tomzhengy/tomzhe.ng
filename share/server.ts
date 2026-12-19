@@ -1,5 +1,6 @@
 import { appendFileSync, statSync, truncateSync } from "node:fs";
 import { archive } from "./archive";
+import { aspect } from "./aspect";
 import { r2 } from "./r2";
 import { suggest } from "./suggest";
 import { attachment, cleanDeletions, deleteMedia, remote, syncStorage } from "./storage";
@@ -275,7 +276,12 @@ async function handle(req: Request) {
 			)
 			.all(user.id, user.owner, gid);
 		return json({
-			media: media.map(({ tags, ...m }) => ({ ...m, canDelete: !!m.canDelete, people: tags?.split(",") ?? [] })),
+			media: media.map(({ tags, ...m }) => ({
+				...m,
+				aspect: m.state === "ready" ? aspect(path(m.id + ".thumb")) : 1,
+				canDelete: !!m.canDelete,
+				people: tags?.split(",") ?? [],
+			})),
 			people: db.query("select id,name from people where gid=? order by rowid").all(gid),
 			available: available(gid),
 		});

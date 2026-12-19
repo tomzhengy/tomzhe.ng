@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
@@ -564,6 +564,33 @@ function useSuggestions(filter: string[], media: Item[]) {
 	return matches;
 }
 
+function useMosaic(items: Item[], visible: boolean) {
+	const grid = useRef<HTMLDivElement>(null);
+	const [width, setWidth] = useState(0);
+	useLayoutEffect(() => {
+		const element = grid.current;
+		if (!element) return;
+		setWidth(element.getBoundingClientRect().width);
+		const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+		observer.observe(element);
+		return () => observer.disconnect();
+	}, [visible]);
+
+	const gap = width < 600 ? 3 : 6;
+	const columns = Math.max(2, Math.round(width / 285));
+	const tile = Math.max(0, (width - gap * (columns - 1)) / columns);
+	const heights = Array<number>(columns).fill(0);
+	// place each item in the shortest column while preserving keyboard and viewer order.
+	const positions = items.map((item) => {
+		const top = Math.min(...heights);
+		const column = heights.indexOf(top);
+		const height = tile / (item.aspect || 1);
+		heights[column] += height + gap;
+		return { top, left: column * (tile + gap), width: tile, height };
+	});
+	return { grid, positions, height: Math.max(0, Math.max(...heights) - gap) };
+}
+
 function Trip({ gallery }: { gallery: Gallery }) {
 	const [album, setAlbum] = useState<Album>();
 	const [share, setShare] = useState(false),
@@ -652,6 +679,7 @@ function Trip({ gallery }: { gallery: Gallery }) {
 	const photos = media.filter((m) => m.kind === "photo").length;
 	const pick = () => input.current?.click();
 	const empty = !media.length;
+	const mosaic = useMosaic(list, !empty);
 	return (
 		<main
 			className="trip"
@@ -762,10 +790,11 @@ function Trip({ gallery }: { gallery: Gallery }) {
 						</div>
 					)}
 					{media.some((m) => m.scanned === -1) && <p>Some faces couldn’t be processed.</p>}
-					<div className="grid">
-						{list.map((m) => (
+					<div className="grid" ref={mosaic.grid} style={{ height: mosaic.height }}>
+						{list.map((m, index) => (
 							<button
 								key={m.id}
+								style={mosaic.positions[index]}
 								aria-label={m.name}
 								aria-description={filter.some((id) => !m.people.includes(id)) ? "Suggested" : undefined}
 								onPointerEnter={(event) => {

@@ -246,8 +246,7 @@ input:not([type="file"], [type="checkbox"]) {
 .modal .primary {
 	width: 100%;
 }
-.library,
-.grid {
+.library {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
 	gap: 38px 24px;
@@ -292,9 +291,11 @@ input:not([type="file"], [type="checkbox"]) {
 .grid img:not(.loaded) {
 	opacity: 0;
 }
-.library a:hover img,
-.grid button:hover img {
+.library a:hover img {
 	transform: scale(1.035);
+}
+.grid button:hover img {
+	opacity: 0.88;
 }
 .library p {
 	margin-top: 4px;
@@ -425,13 +426,14 @@ input:not([type="file"], [type="checkbox"]) {
 	opacity: 0.8;
 }
 .grid {
-	grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-	gap: 6px;
+	position: relative;
 }
 .grid button {
-	aspect-ratio: 1/1;
-	width: 100%;
+	position: absolute;
 	-webkit-tap-highlight-color: transparent;
+}
+.grid img {
+	object-fit: contain;
 }
 .grid .suggested,
 .grid time {
@@ -625,10 +627,6 @@ footer .delete {
 	}
 	.entry h1 {
 		margin: 10px 0;
-	}
-	.grid {
-		grid-template-columns: repeat(3, 1fr);
-		gap: 3px;
 	}
 	.title {
 		margin-bottom: 25px;
