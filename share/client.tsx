@@ -8,6 +8,7 @@ import {
 	ChevronLeft,
 	ChevronRight,
 	Check,
+	SquareCheck,
 	Copy,
 	Download,
 	Trash2,
@@ -608,8 +609,73 @@ function useMosaic(items: Item[], visible: boolean) {
 	return { grid, positions, height: Math.max(...heights) - gap };
 }
 
+function SelectionBar({ selected, start, cancel, refresh }: {
+	selected?: Set<string>;
+	start: () => void;
+	cancel: () => void;
+	refresh: () => void;
+}) {
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState("");
+	useEffect(() => setError(""), [selected]);
+	useEffect(() => {
+		if (!selected || busy) return;
+		const escape = (e: KeyboardEvent) => {
+			if (e.key === "Escape" && !document.querySelector('[role="dialog"]')) cancel();
+		};
+		window.addEventListener("keydown", escape);
+		return () => window.removeEventListener("keydown", escape);
+	}, [selected, busy, cancel]);
+	if (!selected) return (
+		<button className="select-start button" onClick={start}>
+			<SquareCheck /> Select
+		</button>
+	);
+	async function download() {
+		if (!selected?.size || busy) return;
+		setError("");
+		setBusy(true);
+		try {
+			const ids = [...selected];
+			const link = document.createElement("a");
+			link.download = "";
+			if (ids.length === 1) link.href = base + "original/" + ids[0];
+			else {
+				const { ticket } = await api<{ ticket: string }>(base + "selection", { ids });
+				link.href = base + "selected.zip/" + ticket;
+			}
+			link.click();
+		} catch (err) {
+			setError(message(err));
+			refresh();
+		} finally {
+			setBusy(false);
+		}
+	}
+	return (
+		<div className="selection-bar" role="group" aria-label="Selection">
+			{error && <p role="alert">{error}</p>}
+			<span aria-live="polite">{selected.size} selected</span>
+			<button className="primary" disabled={!selected.size || busy} onClick={download}>
+				{busy ? <Loader className="spin" /> : <Download />} Download
+			</button>
+			<button className="icon" aria-label="Cancel selection" disabled={busy} onClick={cancel}>
+				<X />
+			</button>
+		</div>
+	);
+}
+
 function Trip({ gallery }: { gallery: Gallery }) {
 	const [album, setAlbum] = useState<Album>();
+	const [selected, setSelected] = useState<Set<string>>();
+	function choose(id: string) {
+		if (!selected) return setView(id);
+		const next = new Set(selected);
+		if (next.has(id)) next.delete(id);
+		else next.add(id);
+		setSelected(next);
+	}
 	const title = album?.title ?? gallery.title;
 	const [renaming, setRenaming] = useState(false);
 	const [renameError, setRenameError] = useState("");
@@ -631,6 +697,11 @@ function Trip({ gallery }: { gallery: Gallery }) {
 			const result = await api<Album>(base + "list");
 			if (n === ticket.current) {
 				setAlbum(result);
+				setSelected((current) => {
+					if (!current?.size) return current;
+					const remaining = new Set(result.media.filter((m) => current.has(m.id)).map((m) => m.id));
+					return remaining.size === current.size ? current : remaining.size ? remaining : undefined;
+				});
 				setFilter((ids) => ids.filter((id) => result.people.some((p) => p.id === id)));
 			}
 		} catch (e) {
@@ -822,20 +893,27 @@ function Trip({ gallery }: { gallery: Gallery }) {
 						</div>
 					)}
 					{media.some((m) => m.scanned === -1) && <p>Some faces couldn’t be processed.</p>}
+					<SelectionBar
+						selected={selected}
+						start={() => setSelected(new Set())}
+						cancel={() => setSelected(undefined)}
+						refresh={refresh}
+					/>
 					<div className="grid" ref={mosaic.grid} style={{ height: mosaic.height }}>
 						{list.map((m, index) => (
 							<button
 								key={m.id}
 								style={mosaic.positions[index]}
 								aria-label={m.name}
+								aria-pressed={selected?.has(m.id)}
 								aria-description={filter.some((id) => !m.people.includes(id)) ? "Suggested" : undefined}
 								onPointerEnter={(event) => {
-									if (event.pointerType === "mouse") preloadPhoto(m);
+									if (!selected && event.pointerType === "mouse") preloadPhoto(m);
 								}}
 								onFocus={(event) => {
-									if (event.currentTarget.matches(":focus-visible")) preloadPhoto(m);
+									if (!selected && event.currentTarget.matches(":focus-visible")) preloadPhoto(m);
 								}}
-								onClick={() => setView(m.id)}
+								onClick={() => choose(m.id)}
 							>
 								{m.state === "ready" ? (
 									<img
@@ -850,6 +928,11 @@ function Trip({ gallery }: { gallery: Gallery }) {
 								) : (
 									<span>
 										<ImageOff /> No preview
+									</span>
+								)}
+								{selected && (
+									<span className="selection-check" aria-hidden="true">
+										{selected.has(m.id) && <Check />}
 									</span>
 								)}
 								{filter.some((id) => !m.people.includes(id)) && (

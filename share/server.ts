@@ -63,6 +63,10 @@ function serveFile(req: Request, filename: string, type: string, download?: stri
 	return new Response(f.slice(start, end + 1), { status: 206, headers });
 }
 const chunk = 8 * 1024 * 1024;
+// keep large selections out of urls and let the browser stream the zip to disk.
+type Selection = { ticket: string; gid: string; ids: Set<string> };
+const selections = new Map<string, Selection>();
+
 async function handle(req: Request) {
 	const url = new URL(req.url);
 	const post = req.method === "POST";
@@ -90,11 +94,12 @@ async function handle(req: Request) {
 		key ? db.query<User, [string]>("select * from users where id=?").get(key) : null;
 	if (post) {
 		const isChunk = p.includes("/chunk/");
-		if (isChunk && !session()) fail("Open your invitation to continue", 401);
+		const selecting = /^\/api\/[\w-]+\/selection$/.test(p);
+		if ((isChunk || selecting) && !session()) fail("Open your invitation to continue", 401);
 		if (
 			!isChunk &&
 			(!req.headers.get("content-type")?.startsWith("application/json") ||
-				Number(req.headers.get("content-length")) > 4096)
+				Number(req.headers.get("content-length")) > (selecting ? chunk : 4096))
 		)
 			fail("Invalid request", 400);
 	}
@@ -183,6 +188,24 @@ async function handle(req: Request) {
 		return json({ ids });
 	}
 	if (post) {
+		if (action === "selection" && !id) {
+			if (!Array.isArray(body.ids) || !body.ids.length ||
+				!body.ids.every((mid: unknown) => typeof mid === "string" && /^[\w-]{32}$/.test(mid)))
+				fail("Choose at least one item", 400);
+			const ids = new Set<string>(body.ids);
+			const matches = db.query<{ n: number }, [string, string]>(
+				`select count(*) n from media where gid=? and state!='uploading'
+				 and id in (select value from json_each(?))`,
+			).get(gid, JSON.stringify([...ids]))!;
+			if (matches.n !== ids.size) fail("Some items are no longer available. Please try again.", 404);
+			const ticket = token();
+			const uid = user.id;
+			selections.set(uid, { ticket, gid, ids });
+			setTimeout(() => {
+				if (selections.get(uid)?.ticket === ticket) selections.delete(uid);
+			}, 120000).unref();
+			return json({ ticket });
+		}
 		if (action === "delete" && id) {
 			if (!deleteMedia(gid, id, user.id, user.owner)) fail();
 			void cleanDeletions();
@@ -291,12 +314,20 @@ async function handle(req: Request) {
 			available: available(gid),
 		});
 	}
-	if (action === "all.zip") {
-		const files = db
+	if (action === "all.zip" || action === "selected.zip") {
+		const selection = action === "selected.zip" ? selections.get(user.id) : undefined;
+		if (action === "selected.zip" && (!selection || selection.ticket !== id || selection.gid !== gid))
+			fail();
+		let files = db
 			.query<{ id: string; name: string }, [string]>(
 				"select id,name from media where gid=? and state!='uploading' order by taken",
 			)
 			.all(gid);
+		if (selection) {
+			files = files.filter((file) => selection.ids.has(file.id));
+			if (files.length !== selection.ids.size) fail();
+			if (req.method === "GET") selections.delete(user.id);
+		}
 		if (!files.length) fail();
 		const originals = files.map(({ name, id }) => ({
 			name,
@@ -305,7 +336,7 @@ async function handle(req: Request) {
 		return new Response(archive(originals), {
 			headers: {
 				"Content-Type": "application/zip",
-				"Content-Disposition": attachment(gallery.title + ".zip"),
+				"Content-Disposition": attachment(gallery.title + (selection ? " - selection.zip" : ".zip")),
 			},
 		});
 	}

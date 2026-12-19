@@ -219,6 +219,47 @@ try {
 			expect(response.status()).toBe(400);
 		}
 		await expect.poll(() => db.query("select state from media where id=?").get(id)).toEqual({state: "ready"});
+		await guest.reload();
+		const select = guest.getByRole("button", { name: "Select", exact: true });
+		const download = guest.getByRole("button", { name: "Download", exact: true });
+		await guest.setViewportSize({ width: 390, height: 520 });
+		await select.click();
+		await expect(download).toBeDisabled();
+		await tile.click();
+		await expect(tile).toHaveAttribute("aria-pressed", "true");
+		await tile.click();
+		await expect(download).toBeDisabled();
+		await tile.click();
+		const single = guest.waitForEvent("download");
+		await download.click();
+		expect(readFileSync(await (await single).path()).equals(readFileSync(files[0]))).toBe(true);
+		await guest.getByRole("button", { name: "Videos", exact: true }).click();
+		await guest.getByRole("button", { name: "clip.mp4" }).click();
+		await expect(guest.getByText("2 selected")).toBeVisible();
+		await guest.evaluate(() => window.scrollTo(0, 0));
+		const top = await download.boundingBox();
+		await guest.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+		expect(await guest.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+		expect(await download.boundingBox()).toEqual(top);
+		const selected = guest.waitForEvent("download");
+		await download.click();
+		const selection = await selected;
+		expect(selection.suggestedFilename()).toBe("Desert weekend - selection.zip");
+		const selectedPath = await selection.path();
+		const names = Bun.spawnSync(["unzip", "-Z1", selectedPath]).stdout.toString().trim().split("\n");
+		expect(names.sort()).toEqual(["clip.mp4", "desert.webp"]);
+		for (const name of names) {
+			const data = Bun.spawnSync(["unzip", "-p", selectedPath, name]).stdout;
+			expect(data.equals(readFileSync(name === "clip.mp4" ? clip : files[0]))).toBe(true);
+		}
+		await guest.getByRole("button", { name: "Cancel selection" }).click();
+		await expect(select).toBeVisible();
+		await expect(guest.locator(".grid [aria-pressed]")).toHaveCount(0);
+		expect((await post(api + "selection", { ids: [] })).status()).toBe(400);
+		expect((await post(api + "selection", { ids: [photoId, "x".repeat(32)] })).status()).toBe(404);
+		const { ticket } = await (await post(api + "selection", { ids: [photoId, videoId] })).json();
+		expect((await admin.request.get(api + "selected.zip/" + ticket)).status()).toBe(404);
+		expect((await guest.request.get(api + "selected.zip/invalid")).status()).toBe(404);
 		await admin.route(api + "suggest/keep", (route) => route.fulfill({ json: { ids: [id] } }));
 		await admin.reload();
 		const checkMosaic = async () => {
@@ -306,6 +347,7 @@ try {
 		await snap(admin, "grid");
 		expect((await post(host + "/api/join", { invite: invite.split("=")[1] })).status()).toBe(404);
 		expect((await guest.request.get(api + "all.zip")).status()).toBe(404);
+		expect((await guest.request.get(api + "selected.zip/" + ticket)).status()).toBe(404);
 		expect((await guest.request.get(api + "original/" + album.media[0].id)).status()).toBe(404);
 		await admin.getByText("Galleries", { exact: true }).click();
 		await admin.locator(".cover img").first().waitFor();
