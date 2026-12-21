@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12,<3.13"
-# dependencies = ["pillow==13.0.0", "pillow-heif==1.9.0"]
+# dependencies = ["pillow==13.0.0", "pillow-heif==1.9.0", "rawpy==0.28.0"]
 # ///
 import io
 import json
@@ -15,6 +15,7 @@ register_heif_opener(
     thumbnails=False, depth_images=False, aux_images=False, decode_threads=2
 )
 formats = ("JPEG", "PNG", "WEBP", "HEIF", "AVIF", "GIF", "TIFF")
+max_pixels = 64_000_000
 
 
 def capture_time(exif):
@@ -33,16 +34,50 @@ def capture_time(exif):
         return None
 
 
-def photo(path, thumb, preview):
-    with Image.open(path, formats=formats) as source:
-        width, height = source.size
-        if width * height > 64_000_000:
-            raise ValueError("image too large")
-        exif = source.getexif()
-        taken = capture_time(exif)
-        # pillow already reports oriented dimensions for tiffs.
-        if source.format != "TIFF" and exif.get(Base.Orientation) in (5, 6, 7, 8):
+def develop_raw(path):
+    import rawpy
+
+    with rawpy.imread(path) as raw:
+        sizes = raw.sizes
+        width, height = sizes.width, sizes.height
+        if sizes.flip & 4:
             width, height = height, width
+        stamp = raw.other.timestamp
+        taken = int(stamp.timestamp() * 1000) if stamp else None
+        if sizes.raw_width * sizes.raw_height <= max_pixels:
+            try:
+                # libraw handles camera rotation and converts sensor data to srgb.
+                pixels = raw.postprocess(
+                    use_camera_wb=True, half_size=max(width, height) >= 4096
+                )
+                return Image.fromarray(pixels), width, height, taken or None
+            except rawpy.LibRawError:
+                pass
+        # use the camera jpeg if the sensor frame is too large or cannot be developed.
+        embedded = raw.extract_thumb()
+        if embedded.format != rawpy.ThumbFormat.JPEG:
+            raise ValueError("no embedded jpeg")
+        image = Image.open(io.BytesIO(embedded.data), formats=("JPEG",))
+        if Base.Orientation not in image.getexif():
+            image.getexif()[Base.Orientation] = {3: 3, 5: 8, 6: 6}.get(sizes.flip, 1)
+        return image, width, height, taken or None
+
+
+def photo(path, thumb, preview, kind="photo"):
+    if kind == "raw":
+        source, width, height, taken = develop_raw(path)
+    else:
+        source = Image.open(path, formats=formats)
+    with source:
+        if source.width * source.height > max_pixels:
+            raise ValueError("image too large")
+        if kind != "raw":
+            width, height = source.size
+            exif = source.getexif()
+            taken = capture_time(exif)
+            # pillow already reports oriented dimensions for tiffs.
+            if source.format != "TIFF" and exif.get(Base.Orientation) in (5, 6, 7, 8):
+                width, height = height, width
         source.thumbnail((2048, 2048), Image.Resampling.LANCZOS)
         ImageOps.exif_transpose(source, in_place=True)
         image = source.convert("RGB")

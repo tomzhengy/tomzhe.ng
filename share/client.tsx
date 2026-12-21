@@ -25,6 +25,7 @@ import {
 	ImageOff,
 } from "lucide-react";
 import type { Session, Gallery, Album, Item, Person } from "./types";
+import { mediaFormat, rawExtensions } from "./formats";
 import "./style.css";
 
 const temporary = location.hostname.endsWith(".trycloudflare.com");
@@ -678,7 +679,7 @@ function MergePeople({
 	);
 }
 
-const mediaFilters = [["all", "All"], ["photo", "Stills"], ["video", "Videos"]] as const;
+const mediaFilters = [["all", "All"], ["photo", "Edited"], ["raw", "RAW"], ["video", "Videos"]] as const;
 
 function useSuggestions(filter: string[], media: Item[]) {
 	const [matches, setMatches] = useState(new Map<string, Set<string>>());
@@ -832,7 +833,7 @@ function Trip({ gallery }: { gallery: Gallery }) {
 	const [saving, setSaving] = useState(false);
 	const [share, setShare] = useState(false),
 		[view, setView] = useState(""),
-		[kind, setKind] = useState<Item["kind"] | "all">("all");
+		[kind, setKind] = useState<(typeof mediaFilters)[number][0]>("all");
 	const [filter, setFilter] = useState<string[]>([]),
 		[merging, setMerging] = useState(false),
 		[edit, setEdit] = useState<Person>();
@@ -916,7 +917,7 @@ function Trip({ gallery }: { gallery: Gallery }) {
 	// random upload ids give the mosaic a stable shuffle across polls and reloads.
 	const list = media.filter(
 		(m) =>
-			(kind === "all" || m.kind === kind) &&
+			(kind === "all" || mediaFormat(m) === kind) &&
 			filter.every((id) => m.people.includes(id) || suggestions.get(id)?.has(m.id)),
 	).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 	const photos = media.filter((m) => m.kind === "photo").length;
@@ -980,7 +981,7 @@ function Trip({ gallery }: { gallery: Gallery }) {
 						ref={input}
 						type="file"
 						multiple
-						accept="image/*,video/*,.heic,.heif,.mov,.mkv"
+						accept={["image/*", "video/*", ".heic", ".heif", ".mov", ".mkv", ...rawExtensions].join(",")}
 						onChange={(e) => {
 							void add(Array.from(e.target.files ?? []));
 							e.target.value = "";

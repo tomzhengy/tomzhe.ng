@@ -74,7 +74,7 @@ async function video(input: string, thumb: string, preview: string, budget: numb
 }
 
 export async function processMedia(
-	input: string, thumb: string, preview: string, kind: "photo" | "video",
+	input: string, thumb: string, preview: string, kind: "photo" | "raw" | "video",
 	byteLimit = Infinity,
 ): Promise<MediaInfo> {
 	const disk = await statfs(dirname(preview));
@@ -86,7 +86,7 @@ export async function processMedia(
 	try {
 		const info = kind === "video"
 			? await video(input, image, output, budget)
-			: JSON.parse((await exec("uv", ["run", "--script", photo, input, image, output], limits)).stdout);
+			: JSON.parse((await exec("uv", ["run", "--script", photo, input, image, output, kind], limits)).stdout);
 		if ((await stat(image)).size + (await stat(output)).size > budget) {
 			throw new Error("Previews exceed available space");
 		}

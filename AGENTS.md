@@ -7,3 +7,4 @@
 - show suggested matches automatically in person filters. keep suggestions distinct from saved tags.
 - use a mixed, stable gallery mosaic with narrow gutters, whitespace around the outside and staggered edges on all sides. preserve each image's aspect ratio without letterboxing.
 - show thumbnails first, then progressively load full-resolution photos in the visible mosaic without a click.
+- keep edited photos and camera raw files in separate filters. generate previews without changing the original downloads.

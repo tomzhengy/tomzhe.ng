@@ -1,6 +1,7 @@
 import { appendFileSync, statSync, truncateSync } from "node:fs";
 import { archive } from "./archive";
 import { aspect } from "./aspect";
+import { isRaw } from "./formats";
 import { r2 } from "./r2";
 import { suggest } from "./suggest";
 import { attachment, cleanDeletions, deleteMedia, remote, syncStorage } from "./storage";
@@ -235,7 +236,7 @@ async function handle(req: Request) {
 			const name = label(body.name, 255).replace(/[/\\]/g, "_");
 			const kind = /\.(mov|mp4|m4v|webm|mkv)$/i.test(name)
 				? "video"
-				: /\.(jpe?g|png|webp|heic|heif|avif|gif|tiff?)$/i.test(name)
+				: isRaw(name) || /\.(jpe?g|png|webp|heic|heif|avif|gif|tiff?)$/i.test(name)
 					? "photo"
 					: null;
 			if (!kind || !Number.isSafeInteger(body.size) || body.size <= 0) fail("Unsupported file", 400);

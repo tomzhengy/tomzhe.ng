@@ -4,6 +4,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { processMedia } from "./media";
+import { mediaFormat } from "./formats";
 
 let dir: string, input: string, thumb: string, preview: string;
 
@@ -78,9 +79,17 @@ test("rotated hdr mov becomes a browser-ready mp4 and jpeg without location data
 	expect(probe(thumb).streams[0]).toMatchObject({ codec_name: "mjpeg", height: 640 });
 }, 20000);
 
+test("raw and edited versions of the same photo stay separate", () => {
+	for (const ext of ["raw", "DNG", "CR2", "Cr3", "NEF", "arw", "rw2", "raf", "orf", "pef"])
+		expect(mediaFormat({ name: "park." + ext, kind: "photo" })).toBe("raw");
+	for (const ext of ["jpg", "heic", "png", "avif", "tiff"])
+		expect(mediaFormat({ name: "park.raw." + ext, kind: "photo" })).toBe("photo");
+	expect(mediaFormat({ name: "park.raw.mov", kind: "video" })).toBe("video");
+});
+
 test("bad inputs leave no derivatives", async () => {
 	await Bun.write(input, "not a photo or video");
-	for (const kind of ["photo", "video"] as const) {
+	for (const kind of ["photo", "raw", "video"] as const) {
 		await expect(processMedia(input, thumb, preview, kind)).rejects.toThrow();
 	}
 	expect(await readdir(dir)).toEqual(["source"]);

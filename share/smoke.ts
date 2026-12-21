@@ -111,7 +111,7 @@ try {
 		await guest.reload();
 		await guest.locator(".grid img").first().waitFor();
 		await snap(guest, "guest");
-		await guest.getByRole("button", { name: "Stills", exact: true }).click();
+		await guest.getByRole("button", { name: "Edited", exact: true }).click();
 		await expect(guest.locator(".grid button")).toHaveCount(files.length - 1);
 		await expect(guest.getByRole("button", { name: "desert.webp", exact: true })).toBeVisible();
 		await guest.getByRole("button", { name: "Videos", exact: true }).click();
@@ -370,6 +370,46 @@ try {
 		expect((await guest.request.get(api + "original/" + id)).status()).toBe(404);
 		expect((await post(api + "delete/" + videoId, {})).ok()).toBe(true);
 		expect(db.query("select count(*) n from tags where person='keep'").get()).toEqual({ n: 1 });
+		// upload a real sensor frame with no embedded jpeg under the generic raw extension.
+		const sensor = join(tmp, "desert.RAW");
+		const generate = Bun.spawnSync([
+			"uv", "run", "--python", "3.12", "--with", "tifffile==2026.12.12", "python", "-c", `
+import sys
+import numpy as np
+import tifffile
+# a small bayer sensor frame with no embedded jpeg, rotated 90 degrees.
+height, width = 512, 1024
+pixels = np.arange(width, dtype=np.uint16)[None, :].repeat(height, axis=0) * 32
+tifffile.imwrite(sys.argv[1], pixels, photometric=32803, metadata=None, extratags=[
+    (271, "s", 0, "Camera", False), (272, "s", 0, "Test", False),
+    (274, "H", 1, 6, False), (33421, "H", 2, (2, 2), False),
+    (33422, "B", 4, (0, 1, 1, 2), False), (50706, "B", 4, (1, 4, 0, 0), False),
+    (50708, "s", 0, "Camera Test", False), (50717, "I", 1, 65535, False),
+    (50721, "2i", 9, (1,1,0,1,0,1,0,1,1,1,0,1,0,1,0,1,1,1), False),
+    (50728, "2I", 3, (1,1,1,1,1,1), False), (50778, "H", 1, 21, False),
+])
+`, sensor,
+		]);
+		expect(generate.exitCode, generate.stderr.toString()).toBe(0);
+		const picker = guest.locator("input[type=file]");
+		await expect(picker).toHaveAttribute("accept", /\.raw,/);
+		await picker.setInputFiles(sensor);
+		const raw = guest.getByRole("button", { name: "desert.RAW", exact: true });
+		await expect(raw.locator("img")).toBeVisible({ timeout: 20000 });
+		await guest.getByRole("button", { name: "RAW", exact: true }).click();
+		await expect(guest.locator(".grid button")).toHaveCount(1);
+		await expect(raw.locator("img")).toHaveJSProperty("naturalHeight", 1024);
+		await raw.click();
+		await expect(guest.locator(".stage .detail.loaded")).toHaveJSProperty("naturalWidth", 512);
+		const saveRaw = guest.waitForEvent("download");
+		await guest.getByRole("link", { name: "Original" }).click();
+		const rawFile = await saveRaw;
+		expect(rawFile.suggestedFilename()).toBe("desert.RAW");
+		expect(readFileSync(await rawFile.path()).equals(readFileSync(sensor))).toBe(true);
+		await guest.getByLabel("Close").click();
+		await guest.getByRole("button", { name: "Edited", exact: true }).click();
+		await expect(raw).toHaveCount(0);
+		await expect(tile).toBeVisible();
 		db.close();
 		await admin.getByRole("button", { name: "Share" }).click();
 		await admin.getByText("Reset access").click();

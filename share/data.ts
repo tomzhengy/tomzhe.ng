@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { processMedia, diskReserve } from "./media";
+import { mediaFormat } from "./formats";
 import { clusterFaces, detectFaces } from "./faces";
 import type { Item } from "./types";
 import { r2 } from "./r2";
@@ -101,13 +102,15 @@ export async function processQueue() {
 	try {
 		for (;;) {
 			const job = db
-				.query<Job, []>("select id,kind,gid from media m where state='pending' order by m.rowid limit 1")
+				.query<Pick<Item, "id" | "kind" | "name">, []>(
+					"select id,kind,name from media where state='pending' order by rowid limit 1",
+				)
 				.get();
 			if (!job) break;
-			const { id, kind } = job;
+			const { id } = job;
 			try {
 				activeMedia.add(id);
-				const info = await processMedia(path(id), path(id + ".thumb"), path(id + ".preview"), kind)
+				const info = await processMedia(path(id), path(id + ".thumb"), path(id + ".preview"), mediaFormat(job))
 					.finally(() => activeMedia.delete(id));
 				if (!db.query("select 1 from media where id=?").get(id)) continue;
 				db.run("update media set state='ready',duration=?,taken=coalesce(?,taken) where id=?", [
