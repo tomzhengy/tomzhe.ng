@@ -428,7 +428,14 @@ tifffile.imwrite(sys.argv[1], pixels, photometric=32803, metadata=None, extratag
 		await expect(guest.locator(".grid button")).toHaveCount(1);
 		await expect(raw.locator("img")).toHaveJSProperty("naturalHeight", 1024);
 		await raw.click();
-		await expect(guest.locator(".stage .detail.loaded")).toHaveJSProperty("naturalWidth", 512);
+		const rawPreview = guest.locator(".stage .detail.loaded");
+		await expect(rawPreview).toHaveJSProperty("naturalWidth", 512);
+		// check the actual right-click target after the placeholder transition ends.
+		await expect(guest.locator(".stage .placeholder")).toHaveCSS("opacity", "0");
+		expect(await rawPreview.evaluate((img) => {
+			const box = img.getBoundingClientRect();
+			return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === img;
+		})).toBe(true);
 		const saveRaw = guest.waitForEvent("download");
 		await guest.getByRole("link", { name: "Original" }).click();
 		const rawFile = await saveRaw;

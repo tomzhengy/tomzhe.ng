@@ -436,7 +436,17 @@ function Photo({ item }: { item: Item }) {
 	const [ready, setReady] = useState(false);
 	const [src, setSrc] = useState<string>();
 	useEffect(() => {
-		void photoSources(item.id).then((sources) => setSrc(sources.preview));
+		// native copy can fetch the jpeg again long after the viewer opened.
+		function refreshPreview() {
+			if (!document.hidden) void photoSources(item.id).then((sources) => setSrc(sources.preview));
+		}
+		refreshPreview();
+		const timer = window.setInterval(refreshPreview, 30_000);
+		document.addEventListener("visibilitychange", refreshPreview);
+		return () => {
+			window.clearInterval(timer);
+			document.removeEventListener("visibilitychange", refreshPreview);
+		};
 	}, [item.id]);
 	return (
 		<>

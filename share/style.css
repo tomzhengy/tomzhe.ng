@@ -662,6 +662,7 @@ body:has(.viewer) .overlay:has(+ .modal) {
 	pointer-events: none;
 }
 .stage:has(.detail.loaded) .placeholder {
+	pointer-events: none;
 	filter: blur(4px);
 	opacity: 0;
 	transition:
