@@ -5,6 +5,7 @@ import {
 	ArrowLeft,
 	ArrowUpRight,
 	ArrowRight,
+	ChevronDown,
 	ChevronLeft,
 	ChevronRight,
 	Check,
@@ -716,7 +717,7 @@ function useSuggestions(filter: string[], media: Item[]) {
 	return matches;
 }
 
-function useMosaic(items: Item[], visible: boolean) {
+function useMosaic(items: Item[], visible: boolean, chronological: boolean) {
 	const grid = useRef<HTMLDivElement>(null);
 	const [width, setWidth] = useState(0);
 	useLayoutEffect(() => {
@@ -743,6 +744,8 @@ function useMosaic(items: Item[], visible: boolean) {
 	const total = weights.reduce((sum, w) => sum + w, 0);
 	const widths = weights.map((w) => usable * w / total);
 	const heights = [0.17, 0, 0.24, 0.08, 0.19].slice(0, columns).map((h) => h * unit);
+	// start at the top left and keep the stagger when following capture time.
+	if (chronological) heights.sort((a, b) => a - b);
 	const counts = Array<number>(columns).fill(0);
 	const positions = items.map((item) => {
 		const top = Math.min(...heights);
@@ -819,6 +822,8 @@ function SelectionBar({ selected, start, cancel, refresh }: {
 
 function Trip({ gallery }: { gallery: Gallery }) {
 	const [album, setAlbum] = useState<Album>();
+	const orderKey = "gallery-order:" + gallery.id;
+	const [chronological, setChronological] = useState(() => localStorage.getItem(orderKey) === "chronological");
 	const [selected, setSelected] = useState<Set<string>>();
 	function choose(id: string) {
 		if (!selected) return setView(id);
@@ -914,16 +919,19 @@ function Trip({ gallery }: { gallery: Gallery }) {
 	}
 	const suggestions = useSuggestions(gallery.invite ? filter : [], media);
 	const looking = gallery.invite && kind !== "video" && filter.some((id) => !suggestions.has(id));
-	// random upload ids give the mosaic a stable shuffle across polls and reloads.
 	const list = media.filter(
 		(m) =>
 			(kind === "all" || mediaFormat(m) === kind) &&
 			filter.every((id) => m.people.includes(id) || suggestions.get(id)?.has(m.id)),
-	).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+	).sort((a, b) => {
+		if (chronological && a.taken !== b.taken) return a.taken - b.taken;
+		// random upload ids keep the shuffle and timestamp ties stable across refreshes.
+		return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+	});
 	const photos = media.filter((m) => m.kind === "photo").length;
 	const pick = () => input.current?.click();
 	const empty = !media.length;
-	const mosaic = useMosaic(list, !empty);
+	const mosaic = useMosaic(list, !empty, chronological);
 	return (
 		<main
 			className="trip"
@@ -1010,11 +1018,28 @@ function Trip({ gallery }: { gallery: Gallery }) {
 			{!empty && (
 				<>
 					<div className="filters">
-						{mediaFilters.map(([k, label]) => (
-							<button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>
-								{label}
-							</button>
-						))}
+						<div className="media-controls">
+							{mediaFilters.map(([k, label]) => (
+								<button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>
+									{label}
+								</button>
+							))}
+							<label className="gallery-order">
+								<select
+									aria-label="Gallery order"
+									value={chronological ? "chronological" : "random"}
+									onChange={(event) => {
+										const order = event.currentTarget.value;
+										setChronological(order === "chronological");
+										localStorage.setItem(orderKey, order);
+									}}
+								>
+									<option value="random">Random</option>
+									<option value="chronological">Chronological</option>
+								</select>
+								<ChevronDown aria-hidden="true" />
+							</label>
+						</div>
 						{gallery.faces === 1 && (pending || looking) && <small>Finding faces…</small>}
 						{gallery.invite && album && album.people.length > 1 && (
 							<button className="merge" onClick={() => setMerging(true)}>Merge people</button>

@@ -292,6 +292,13 @@ try {
 		expect((await admin.request.get(api + "selected.zip/" + ticket)).status()).toBe(404);
 		expect((await guest.request.get(api + "selected.zip/invalid")).status()).toBe(404);
 		await admin.route(api + "suggest/keep", (route) => route.fulfill({ json: { ids: [id] } }));
+		// make capture order the reverse of the stable shuffle, regardless of generated ids.
+		const timeline = db.query<{ id: string; name: string }, [string]>(
+			"select id,name from media where gid=? order by id desc",
+		).all(gid);
+		timeline.forEach((item, i) => {
+			db.run("update media set taken=? where id=?", [Date.UTC(2025, 0, i + 1), item.id]);
+		});
 		await admin.reload();
 		const checkMosaic = async () => {
 			await expect.poll(() => admin.locator(".grid img").evaluateAll((images) => {
@@ -318,13 +325,34 @@ try {
 		const order = () => admin.locator(".grid button").evaluateAll((buttons) =>
 			buttons.map((button) => button.getAttribute("aria-label")));
 		const desktopOrder = await order();
+		const ordering = admin.getByRole("combobox", { name: "Gallery order" });
+		await expect(ordering).toHaveValue("random");
+		const chronological = timeline.map((item) => item.name);
+		expect(desktopOrder).toEqual(chronological.toReversed());
 		await admin.setViewportSize({width: 390, height: 844});
 		await checkMosaic();
 		expect(await order()).toEqual(desktopOrder);
+		await ordering.selectOption("chronological");
+		await checkMosaic();
+		expect(await order()).toEqual(chronological);
+		await snap(admin, "chronological");
+		await admin.locator(".grid button").first().click();
+		await expect(admin.getByRole("dialog")).toHaveAccessibleName(chronological[0]);
+		await admin.getByRole("button", { name: "Next", exact: true }).click();
+		await expect(admin.getByRole("dialog")).toHaveAccessibleName(chronological[1]);
+		await admin.getByLabel("Close", { exact: true }).click();
+		await admin.reload();
+		await expect(ordering).toHaveValue("chronological");
+		expect(await order()).toEqual(chronological);
+		await expect(guest.getByRole("combobox", { name: "Gallery order" })).toHaveValue("random");
 		await admin.setViewportSize({width: 1280, height: 820});
 		await admin.getByRole("button", { name: "Casey", exact: true }).click();
 		await expect(admin.locator(".grid .suggested")).toHaveCount(1);
 		await expect(admin.locator(".grid img")).toHaveCount(2);
+		const matchesCasey = (name: string | null) => name === photo.name || name === "large.webp";
+		expect(await order()).toEqual(chronological.filter(matchesCasey));
+		await ordering.selectOption("random");
+		expect(await order()).toEqual(desktopOrder.filter(matchesCasey));
 		expect(db.query("select count(*) n from tags where person='keep'").get()).toEqual({ n: 1 });
 		await admin.getByRole("button", { name: "Videos", exact: true }).click();
 		await expect(admin.locator(".grid img")).toHaveCount(0);
