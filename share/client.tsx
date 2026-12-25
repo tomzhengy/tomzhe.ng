@@ -319,6 +319,7 @@ function Invite({ gallery, close }: { gallery: Gallery; close: () => void }) {
 	);
 }
 type Sources = { preview: string; full: string | null };
+const { connection } = navigator as Navigator & { connection?: { saveData: boolean } };
 const displayURLs = new Map<string, Promise<Sources>>();
 function photoSources(id: string) {
 	const cached = displayURLs.get(id);
@@ -344,36 +345,48 @@ const upgrades = new WeakMap<HTMLImageElement, Upgrade>();
 const visible = new Set<HTMLImageElement>();
 let loading = 0;
 let delay: number;
+let resumeAt = 0;
+
+async function upgrade(tile: HTMLImageElement, job: Upgrade) {
+	visible.delete(tile);
+	observer.unobserve(tile);
+	loading++;
+	try {
+		const sources = await photoSources(job.id);
+		const src = job.original ? sources.full : sources.preview;
+		if (!src || upgrades.get(tile) !== job) return;
+		const image = new Image();
+		image.fetchPriority = "low";
+		image.decoding = "async";
+		image.src = src;
+		await image.decode();
+		if (upgrades.get(tile) === job) job.show(src);
+	} catch {
+		// leave the previous image in place if the next format cannot be decoded.
+	} finally {
+		loading--;
+		scheduleUpgrade();
+	}
+}
+
 function scheduleUpgrade() {
 	window.clearTimeout(delay);
 	if (document.hidden || !visible.size) return;
-	const tiles = Array.from(visible);
-	const preview = tiles.find((tile) => !upgrades.get(tile)!.original);
-	const tile = preview ?? tiles[0];
-	const job = upgrades.get(tile)!;
-	if (loading >= (job.original ? 1 : 2)) return;
-	delay = window.setTimeout(async () => {
-		visible.delete(tile);
-		observer.unobserve(tile);
-		loading++;
-		scheduleUpgrade();
-		try {
-			const sources = await photoSources(job.id);
-			const src = job.original ? sources.full : sources.preview;
-			if (!src || upgrades.get(tile) !== job) return;
-			const image = new Image();
-			image.fetchPriority = "low";
-			image.decoding = "async";
-			image.src = src;
-			await image.decode();
-			if (upgrades.get(tile) === job) job.show(src);
-		} catch {
-			// leave the previous image in place if the next format cannot be decoded.
-		} finally {
-			loading--;
-			scheduleUpgrade();
-		}
-	}, job.original ? 1200 : 180);
+	const remaining = resumeAt - performance.now();
+	if (remaining > 0) {
+		delay = window.setTimeout(scheduleUpgrade, remaining);
+		return;
+	}
+	// fill preview slots together. only the much larger originals wait for idle time.
+	for (const tile of visible) {
+		if (loading >= 4) return;
+		const job = upgrades.get(tile)!;
+		if (!job.original) void upgrade(tile, job);
+	}
+	if (!loading && visible.size) {
+		const tile = visible.values().next().value!;
+		delay = window.setTimeout(() => void upgrade(tile, upgrades.get(tile)!), 1200);
+	}
 }
 const observer = new IntersectionObserver((entries) => {
 	for (const entry of entries) {
@@ -384,7 +397,10 @@ const observer = new IntersectionObserver((entries) => {
 	scheduleUpgrade();
 });
 document.addEventListener("visibilitychange", scheduleUpgrade);
-window.addEventListener("scroll", scheduleUpgrade, { passive: true });
+window.addEventListener("scroll", () => {
+	resumeAt = performance.now() + 90;
+	scheduleUpgrade();
+}, { passive: true });
 
 function MosaicImage({ item }: { item: Item }) {
 	const [{ src, stage }, setImage] = useState({ src: base + "thumb/" + item.id, stage: "thumb" });
@@ -402,10 +418,7 @@ function MosaicImage({ item }: { item: Item }) {
 		if (!loaded || item.kind !== "photo") return;
 		if (stage === "full") return;
 		const original = stage === "preview";
-		if (original) {
-			const { connection } = navigator as Navigator & { connection?: { saveData: boolean } };
-			if (connection?.saveData) return;
-		}
+		if (original && (connection?.saveData || mediaFormat(item) === "raw")) return;
 		const tile = ref.current!;
 		upgrades.set(tile, {
 			id: item.id, original,
@@ -418,7 +431,7 @@ function MosaicImage({ item }: { item: Item }) {
 			visible.delete(tile);
 			scheduleUpgrade();
 		};
-	}, [loaded, stage, item.kind, item.id]);
+	}, [loaded, stage, item.kind, item.name, item.id]);
 	return (
 		<img
 			ref={ref}
@@ -529,8 +542,21 @@ function Viewer({ items, start, close, refresh }: {
 	);
 	const item = items[index];
 	const origin = useRef(0);
+	const previous = items[(index + items.length - 1) % items.length];
+	const following = items[(index + 1) % items.length];
+	useEffect(() => {
+		if (connection?.saveData || previous === item) return;
+		// wait for a pause in navigation before warming the adjacent raw previews.
+		const timer = window.setTimeout(() => {
+			if (document.hidden) return;
+			for (const neighbor of new Set([previous, following])) {
+				if (mediaFormat(neighbor) === "raw") void preloadPhoto(neighbor);
+			}
+		}, 250);
+		return () => window.clearTimeout(timer);
+	}, [item, previous, following]);
 	function next(n: number) {
-		setId(items[(index + n + items.length) % items.length].id);
+		setId(n < 0 ? previous.id : following.id);
 	}
 	useEffect(() => {
 		const key = (e: KeyboardEvent) => {
@@ -857,6 +883,7 @@ function Trip({ gallery }: { gallery: Gallery }) {
 		[drag, setDrag] = useState(false);
 	const input = useRef<HTMLInputElement>(null);
 	const ticket = useRef(0);
+	const resetFilters = useRef(false);
 	async function refresh() {
 		const n = ++ticket.current;
 		try {
@@ -868,7 +895,13 @@ function Trip({ gallery }: { gallery: Gallery }) {
 					const remaining = new Set(result.media.filter((m) => current.has(m.id)).map((m) => m.id));
 					return remaining.size === current.size ? current : remaining.size ? remaining : undefined;
 				});
-				setFilter((ids) => ids.filter((id) => result.people.some((p) => p.id === id)));
+				if (resetFilters.current) {
+					resetFilters.current = false;
+					setFilter([]);
+					setKind("all");
+				} else {
+					setFilter((ids) => ids.filter((id) => result.people.some((p) => p.id === id)));
+				}
 			}
 		} catch (e) {
 			if (n === ticket.current) {
@@ -906,8 +939,11 @@ function Trip({ gallery }: { gallery: Gallery }) {
 		if (status || !files.length) return;
 		setError("");
 		const failed: string[] = [];
-		setFilter([]);
-		setKind("all");
+		// switch to all with a fresh list so deleted photos don't reload during uploads.
+		if (kind !== "all" || filter.length) {
+			resetFilters.current = true;
+			void refresh();
+		}
 		for (const [i, f] of files.entries()) {
 			const progress = (bytes: number) =>
 				setStatus(`Uploading ${i + 1} of ${files.length} · ${Math.floor((bytes / f.size) * 100)}%`);

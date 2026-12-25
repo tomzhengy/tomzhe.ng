@@ -302,6 +302,9 @@ input:not([type="file"], [type="checkbox"]) {
 .grid img:not(.loaded) {
 	opacity: 0;
 }
+.grid img {
+	transition: opacity 0.2s;
+}
 .library a:hover img {
 	transform: scale(1.035);
 }
@@ -655,7 +658,7 @@ body:has(.viewer) .overlay:has(+ .modal) {
 }
 .stage img {
 	grid-area: 1 / 1;
-	transition: opacity 0.3s;
+	transition: opacity 0.16s;
 }
 .stage .detail:not(.loaded) {
 	opacity: 0;
@@ -663,11 +666,8 @@ body:has(.viewer) .overlay:has(+ .modal) {
 }
 .stage:has(.detail.loaded) .placeholder {
 	pointer-events: none;
-	filter: blur(4px);
 	opacity: 0;
-	transition:
-		filter 0.3s,
-		opacity 0s 0.3s;
+	transition: opacity 0s 0.16s;
 }
 .prev,
 .next {
