@@ -1,0 +1,99 @@
+/* hand drawn layer. colors, fonts and layout all stay with the page's own styles. */
+:root{
+  --stroke:image-set(url("art/stroke@2x.png") 2x,url("art/stroke@3x.png") 3x);
+  --bar:image-set(url("art/bar@2x.png") 2x,url("art/bar@3x.png") 3x);
+  --dot:image-set(url("art/dot@2x.png") 2x,url("art/dot@3x.png") 3x);
+  --button:image-set(url("art/button@2x.png") 2x,url("art/button@3x.png") 3x);
+  --plane:image-set(url("art/plane@2x.png") 2x,url("art/plane@3x.png") 3x);
+  --suitcase:image-set(url("art/suitcase@2x.png") 2x,url("art/suitcase@3x.png") 3x);
+  --signpost:image-set(url("art/signpost@2x.png") 2x,url("art/signpost@3x.png") 3x);
+  --search-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%2366666b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Cpath fill='%2366666b' fill-opacity='.2' stroke='none' d='M10.6 4.2C14.4 4 17 7 16.4 10.6C15.8 14.4 12 16.8 8.4 15.4C5 14 3.8 10 5.6 7C6.8 5.2 8.6 4.2 10.6 4.2Z'/%3E%3Cpath d='M10.9 3.3C6.8 2.7 3.4 5.8 3.3 9.8C3.2 13.8 6.3 16.9 10.1 16.8C14 16.7 17 13.6 16.8 9.8C16.6 6.2 13.9 3.3 10.1 3.4M15.2 15.1C17 17 19 18.8 21 20.9'/%3E%3C/svg%3E");
+}
+:root[data-theme=dark]{
+  --plane:image-set(url("art/plane-dark@2x.png") 2x,url("art/plane-dark@3x.png") 3x);
+  --suitcase:image-set(url("art/suitcase-dark@2x.png") 2x,url("art/suitcase-dark@3x.png") 3x);
+  --signpost:image-set(url("art/signpost-dark@2x.png") 2x,url("art/signpost-dark@3x.png") 3x);
+  --search-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23b9babe' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Cpath fill='%23b9babe' fill-opacity='.2' stroke='none' d='M10.6 4.2C14.4 4 17 7 16.4 10.6C15.8 14.4 12 16.8 8.4 15.4C5 14 3.8 10 5.6 7C6.8 5.2 8.6 4.2 10.6 4.2Z'/%3E%3Cpath d='M10.9 3.3C6.8 2.7 3.4 5.8 3.3 9.8C3.2 13.8 6.3 16.9 10.1 16.8C14 16.7 17 13.6 16.8 9.8C16.6 6.2 13.9 3.3 10.1 3.4M15.2 15.1C17 17 19 18.8 21 20.9'/%3E%3C/svg%3E");
+}
+
+/* icons */
+svg[data-sketch]{overflow:visible;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+svg[data-sketch] .tint{fill:currentColor;fill-opacity:.26;stroke:none}
+svg[data-sketch] .solid{fill:currentColor;stroke-width:.8}
+[aria-pressed=true] svg[data-sketch=bookmark]{fill:none}
+[aria-pressed=true] svg[data-sketch=bookmark] .tint{fill-opacity:1}
+header .tools svg[data-sketch]{width:20px;height:20px}
+.wordmark svg[data-sketch]{width:26px;height:26px}
+#more svg[data-sketch],.save svg[data-sketch],.topline .save svg[data-sketch],#share svg[data-sketch]{width:20px;height:20px}
+/* tool icons take the text color, saved trips take the accent */
+header .tools svg[data-sketch],#share svg[data-sketch]{color:var(--ink)}
+header .tools button:hover svg[data-sketch],#saved[aria-pressed=true] svg[data-sketch],#share:hover svg[data-sketch],#share.copied svg[data-sketch]{color:var(--focus)}
+#share.copied .tint{display:none}
+
+/* underlines and markers */
+.months button[aria-pressed=true]::after,.periods button[aria-pressed=true]::after,.markets button[aria-pressed=true]::after{
+  content:"";position:absolute;height:7px;bottom:-4px;
+  background:currentColor;
+  -webkit-mask:var(--stroke) center/100% 100% no-repeat;mask:var(--stroke) center/100% 100% no-repeat;
+  animation:crayon-line .28s ease-out;
+}
+.markets button{position:relative}
+.markets button[aria-pressed=true]{border-color:transparent}
+.markets button[aria-pressed=true]::after{left:-2px;right:-2px}
+.item.on::before{
+  border:0;width:6px;left:-15px;background:var(--focus);
+  -webkit-mask:var(--bar) center/100% 100% no-repeat;mask:var(--bar) center/100% 100% no-repeat;
+}
+.sections [aria-current=page]::before{
+  width:10px;height:10px;left:-16px;top:calc(50% - 5px);
+  -webkit-mask:var(--dot) center/100% 100% no-repeat;mask:var(--dot) center/100% 100% no-repeat;
+}
+
+/* the one main button */
+.actions a.primary{
+  position:relative;isolation:isolate;border-color:transparent;color:var(--paper);
+  min-height:44px;display:grid;place-items:center;
+}
+.actions a.primary::before{
+  content:"";position:absolute;inset:-1px;z-index:-1;background:var(--focus);
+  -webkit-mask:var(--button) center/100% 100% no-repeat;mask:var(--button) center/100% 100% no-repeat;
+}
+.actions a.primary:hover{color:var(--paper);border-color:transparent;text-decoration:underline}
+
+/* drawings */
+.crayon-drawing{width:190px;max-width:100%;aspect-ratio:260/190;background:center/contain no-repeat;flex:none}
+.crayon-plane{background-image:var(--plane)}
+.crayon-suitcase{background-image:var(--suitcase)}
+.crayon-signpost{background-image:var(--signpost)}
+header .crayon-drawing{margin-top:auto;width:100%}
+.source ~ .crayon-drawing{margin-top:22px}
+.workspace > footer .crayon-drawing{display:none;margin:28px auto 0}
+.empty{text-align:center}
+.empty .crayon-drawing{margin:0 auto 18px}
+.app:has(.empty) > header .crayon-drawing,.app:has(.empty) footer .crayon-drawing{display:none!important}
+@media(max-width:1189px),(max-height:620px){
+  header .crayon-drawing{display:none}
+  .workspace > footer .crayon-drawing{display:block}
+}
+@media(min-width:701px) and (max-width:1189px){
+  .sections [aria-current=page]::before{width:9px;height:9px;left:-12px}
+}
+@media(max-width:700px){
+  .sections [aria-current=page]::before{
+    left:-2px;right:-2px;top:auto;bottom:-3px;width:auto;height:7px;
+    -webkit-mask-image:var(--stroke);mask-image:var(--stroke);
+  }
+}
+@media(max-width:540px){
+  .months button:first-child[aria-pressed=true]::after{bottom:calc(50% - 20px)}
+}
+
+/* small motion, only when welcome */
+@keyframes crayon-line{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+@keyframes crayon-wiggle{30%{transform:rotate(-8deg)}65%{transform:rotate(6deg)}}
+@media(hover:hover){
+  header .tools button:hover svg[data-sketch],.save:hover svg[data-sketch],#share:hover svg[data-sketch]{animation:crayon-wiggle .32s ease-in-out}
+}
+@media(prefers-reduced-motion:reduce){
+  .months button::after,.periods button::after,.markets button::after,svg[data-sketch]{animation:none!important}
+}
