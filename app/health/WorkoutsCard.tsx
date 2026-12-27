@@ -291,7 +291,10 @@ function ZoneBar({
 			style={{ position: "relative", width: "100%", minWidth: 0 }}
 			ref={wrapRef}
 		>
-			<div style={{ display: "flex", gap: 2, width: "100%", height: 26 }}>
+			<div
+				className="crayon-fill"
+				style={{ display: "flex", gap: 2, width: "100%", height: 26 }}
+			>
 				{ZONES.map((z, i) => {
 					const ms = zones
 						? ((zones as unknown as Record<string, number>)[z.key] ?? 0)

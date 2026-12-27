@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import SketchIcon from "../components/sketch/SketchIcon";
 import type { TrendPoint } from "./types";
 
 interface DrillModalProps {
@@ -110,16 +111,7 @@ export default function DrillModal({ point, onClose }: DrillModalProps) {
 						cursor: "pointer",
 					}}
 				>
-					<svg
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						strokeWidth={1.6}
-						width={14}
-						height={14}
-					>
-						<path d="M6 6l12 12M18 6L6 18" />
-					</svg>
+					<SketchIcon name="close" size={18} />
 				</button>
 				<div
 					style={{

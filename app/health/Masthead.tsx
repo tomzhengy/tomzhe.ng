@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
+import SketchIcon from "../components/sketch/SketchIcon";
 import { formatRelativeTime } from "./format";
 
 interface MastheadProps {
@@ -78,14 +78,24 @@ export default function Masthead({ syncedAt, syncing, onSync }: MastheadProps) {
 			</div>
 
 			<div style={{ display: "flex", gap: 8 }}>
-				<Link
+				{/* a plain link: the health worker maps this path to /biomarkers */}
+				<a
 					href="/health/biomarkers"
 					onMouseEnter={() => setLinkHover(true)}
 					onMouseLeave={() => setLinkHover(false)}
 					style={actionButtonStyle(linkHover, false)}
 				>
-					Biomarkers ›
-				</Link>
+					<SketchIcon name="flask" size={18} />
+					<span
+						style={{
+							fontFamily: "var(--f-mono)",
+							fontSize: 11,
+							letterSpacing: "0.08em",
+						}}
+					>
+						Biomarkers
+					</span>
+				</a>
 
 				<button
 					type="button"
@@ -97,20 +107,11 @@ export default function Masthead({ syncedAt, syncing, onSync }: MastheadProps) {
 					disabled={syncing || !onSync}
 					style={actionButtonStyle(hover, syncing || !onSync)}
 				>
-					{syncing && (
-						<span
-							aria-hidden
-							style={{
-								display: "inline-block",
-								width: 8,
-								height: 8,
-								borderRadius: "50%",
-								border: "1.5px solid var(--fg-mute)",
-								borderTopColor: "var(--fg)",
-								animation: "hp-spin 0.9s linear infinite",
-							}}
-						/>
-					)}
+					<SketchIcon
+						name="sync"
+						size={18}
+						className={syncing ? "hp-syncing" : undefined}
+					/>
 					<span
 						style={{
 							fontFamily: "var(--f-mono)",

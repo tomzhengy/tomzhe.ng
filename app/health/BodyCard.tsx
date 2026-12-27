@@ -312,12 +312,12 @@ function CompositionBar({
 			) : (
 				<div
 					aria-label="Body composition"
+					className="crayon-fill"
 					style={{
 						display: "flex",
-						height: 14,
+						height: 16,
 						width: "100%",
 						marginTop: 10,
-						border: "1px solid var(--rule-strong)",
 					}}
 				>
 					{segments.map((s) => (
@@ -542,10 +542,11 @@ function RangeTabs({
 						key={r}
 						type="button"
 						role="tab"
+						className={active ? "crayon-button" : undefined}
 						aria-selected={active}
 						onClick={() => onChange(r)}
 						style={{
-							background: active ? "var(--fg)" : "transparent",
+							background: "transparent",
 							color: active ? "var(--bg)" : "var(--fg-mute)",
 							border: "none",
 							borderRight:

@@ -301,6 +301,102 @@ button svg {
 	}
 }
 
+/* ---------- crayon accents ---------- */
+/* masks and drawings are rendered by scripts/draw-health.cjs */
+:root {
+	--crayon-stroke: image-set(
+		url("/sketch/stroke@2x.png") 2x,
+		url("/sketch/stroke@3x.png") 3x
+	);
+	--crayon-button: image-set(
+		url("/sketch/button@2x.png") 2x,
+		url("/sketch/button@3x.png") 3x
+	);
+	--crayon-heart: image-set(
+		url("/sketch/heart-dark@2x.png") 2x,
+		url("/sketch/heart-dark@3x.png") 3x
+	);
+	--crayon-tube: image-set(
+		url("/sketch/tube-dark@2x.png") 2x,
+		url("/sketch/tube-dark@3x.png") 3x
+	);
+}
+.light {
+	--crayon-heart: image-set(
+		url("/sketch/heart@2x.png") 2x,
+		url("/sketch/heart@3x.png") 3x
+	);
+	--crayon-tube: image-set(
+		url("/sketch/tube@2x.png") 2x,
+		url("/sketch/tube@3x.png") 3x
+	);
+}
+.crayon-drawing {
+	max-width: 100%;
+	aspect-ratio: 250 / 190;
+	background: center / contain no-repeat;
+}
+.crayon-heart {
+	background-image: var(--crayon-heart);
+}
+.crayon-tube {
+	background-image: var(--crayon-tube);
+}
+.crayon-fill,
+.crayon-track::before,
+.crayon-button::before {
+	mask: var(--crayon-button) center / 100% 100% no-repeat;
+}
+.crayon-track::before,
+.crayon-button::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+}
+.crayon-track::before {
+	background: var(--rule-strong);
+}
+.crayon-button {
+	position: relative;
+	isolation: isolate;
+}
+.crayon-button::before {
+	z-index: -1;
+	background: var(--fg);
+}
+.crayon-underline {
+	position: relative;
+	white-space: nowrap;
+}
+.crayon-underline::after {
+	content: "";
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: -0.16em;
+	height: 0.15em;
+	background: currentColor;
+	mask: var(--crayon-stroke) center / 100% 100% no-repeat;
+	animation: crayon-line 0.45s ease-out;
+}
+.hp-syncing {
+	animation: hp-spin 0.9s linear infinite;
+}
+@keyframes crayon-line {
+	from {
+		clip-path: inset(0 100% 0 0);
+	}
+	to {
+		clip-path: inset(0);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.crayon-underline::after,
+	.hp-syncing {
+		animation: none;
+	}
+}
+
 /* ---------- health dashboard responsive ---------- */
 @media (max-width: 900px) {
 	.hp-grid {
@@ -328,12 +424,26 @@ button svg {
 		justify-self: start;
 	}
 	.hp-dateline {
-		grid-template-columns: 1fr !important;
 		align-items: start !important;
 		gap: 18px !important;
 	}
 	.hp-dateline > :last-child {
 		text-align: left !important;
+	}
+	/* date on its own row, then the cycle with the drawing beside it */
+	.hp-dateline {
+		grid-template-columns: 1fr auto !important;
+	}
+	.hp-dateline h2 {
+		grid-column: 1 / -1;
+	}
+	.hp-dateline .hp-cycle {
+		grid-area: 2 / 1;
+		align-self: end;
+	}
+	.hp-dateline .crayon-drawing {
+		grid-area: 2 / 2;
+		width: 120px !important;
 	}
 	.hp-dateline h2 {
 		font-size: 44px !important;

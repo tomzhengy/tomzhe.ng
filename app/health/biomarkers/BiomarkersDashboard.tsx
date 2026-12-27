@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import CrayonDrawing from "../../components/sketch/CrayonDrawing";
 import LoginForm from "./LoginForm";
 import BiomarkerList from "./BiomarkerList";
 import BiomarkerChart from "./BiomarkerChart";
@@ -330,6 +331,11 @@ function EmptyState({
 					border: "1px dashed var(--rule)",
 				}}
 			>
+				<div
+					style={{ display: "grid", placeItems: "center", marginBottom: 18 }}
+				>
+					<CrayonDrawing name="tube" />
+				</div>
 				{biomarkerCount === 0
 					? "no biomarkers yet — upload a report to begin."
 					: "pick a biomarker from the left rail."}

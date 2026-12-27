@@ -272,3 +272,9 @@ and `line-height: 0.95`.
 - The `Tweaks` panel is a prototype-only affordance used during design
   iteration; production UI may omit it or repurpose it as a settings
   drawer.
+
+## hosting
+
+the dashboard is served at health.tomzhe.ng by the worker in `health/`, which reads the built pages and the api from the `tomzhe-ng` pages project and redirects the old `/health` paths. deploy it with `bunx wrangler deploy -c health/wrangler.jsonc`.
+
+icons, drawings and crayon accents live in `app/components/sketch` and `app/globals.css`. redraw the art with `node scripts/draw-health.cjs`.

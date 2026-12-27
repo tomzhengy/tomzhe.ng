@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import CrayonDrawing from "../../components/sketch/CrayonDrawing";
 
 interface LoginFormProps {
 	onSuccess: () => void;
@@ -45,6 +46,9 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
 				fontFamily: "var(--f-sans)",
 			}}
 		>
+			<div style={{ display: "grid", placeItems: "center", marginBottom: 18 }}>
+				<CrayonDrawing name="tube" />
+			</div>
 			<h1
 				style={{
 					fontFamily: "var(--f-serif)",
@@ -91,12 +95,13 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
 
 				<button
 					type="submit"
+					className="crayon-button"
 					disabled={submitting || pw.length === 0}
 					style={{
-						padding: "10px 14px",
-						border: "1px solid var(--rule-strong)",
+						padding: "13px 14px",
+						border: "none",
 						background: "transparent",
-						color: "var(--fg)",
+						color: "var(--bg)",
 						fontFamily: "var(--f-mono)",
 						fontSize: 11,
 						letterSpacing: "0.12em",

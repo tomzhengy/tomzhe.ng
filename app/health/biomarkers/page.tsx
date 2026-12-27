@@ -8,6 +8,7 @@ import BiomarkersDashboard from "./BiomarkersDashboard";
 export const metadata: Metadata = {
 	title: "Biomarkers — Tom Zheng",
 	description: "Private lab biomarker history.",
+	alternates: { canonical: "https://health.tomzhe.ng/biomarkers" },
 	robots: { index: false, follow: false },
 };
 
@@ -15,13 +16,17 @@ export const metadata: Metadata = {
 // Suspense boundary around that to satisfy the prerender bail-out.
 export default function BiomarkersPage() {
 	return (
-		<main className="min-h-screen w-full max-w-[1400px] mx-auto px-4 pt-[8vh] pb-16">
-			<Header ThemeToggleComponent={ThemeToggle} currentPage="health" />
+		<main className="health-page min-h-screen w-full max-w-[1400px] mx-auto px-4 pt-[8vh] pb-16">
+			<Header
+				ThemeToggleComponent={ThemeToggle}
+				currentPage="health"
+				base="https://tomzhe.ng"
+			/>
 			<Suspense fallback={null}>
 				<BiomarkersDashboard />
 			</Suspense>
 			<div className="mt-16">
-				<SocialLinks />
+				<SocialLinks sketch />
 			</div>
 		</main>
 	);

@@ -1,5 +1,7 @@
 "use client";
 
+import CrayonDrawing from "../components/sketch/CrayonDrawing";
+
 interface DatelineProps {
 	cycleStartIso: string | null;
 	cycleActive: boolean;
@@ -41,7 +43,7 @@ export default function Dateline({
 			className="hp-dateline"
 			style={{
 				display: "grid",
-				gridTemplateColumns: "1fr auto",
+				gridTemplateColumns: "1fr auto auto",
 				alignItems: "end",
 				gap: 24,
 				padding: "28px 0 36px",
@@ -57,11 +59,16 @@ export default function Dateline({
 				}}
 			>
 				{weekday},{" "}
-				<em style={{ fontStyle: "italic", color: "var(--accent)" }}>
+				<em
+					className="crayon-underline"
+					style={{ fontStyle: "italic", color: "var(--accent)" }}
+				>
 					{datePart}
 				</em>
 			</h2>
+			<CrayonDrawing name="heart" />
 			<div
+				className="hp-cycle"
 				style={{
 					fontFamily: "var(--f-mono)",
 					fontSize: 11,

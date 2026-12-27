@@ -182,7 +182,7 @@ export default function SleepCard({ sleep, sleepCopyHtml }: SleepCardProps) {
 				}}
 			>
 				<div
-					className="hp-sleep-bar"
+					className="hp-sleep-bar crayon-fill"
 					style={{
 						display: "flex",
 						width: "100%",

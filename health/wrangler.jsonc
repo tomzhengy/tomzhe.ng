@@ -1,0 +1,11 @@
+{
+  // bunx wrangler deploy -c health/wrangler.jsonc
+  "name": "health",
+  "main": "worker.js",
+  "compatibility_date": "2026-05-01",
+  "vars": { "ORIGIN": "https://tomzhe-ng.pages.dev" },
+  "routes": [
+    { "pattern": "health.tomzhe.ng", "custom_domain": true },
+    { "pattern": "tomzhe.ng/health*", "zone_name": "tomzhe.ng" }
+  ]
+}

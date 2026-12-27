@@ -86,15 +86,15 @@ export default function StrainCard({ cycle, strainCopyHtml }: StrainCardProps) {
 			<div style={{ flex: 1, minHeight: 14 }} />
 
 			<div
+				className="crayon-track"
 				style={{
-					marginTop: 24,
-					height: 6,
-					background: "var(--rule-strong)",
+					marginTop: 22,
+					height: 11,
 					position: "relative",
-					overflow: "hidden",
 				}}
 			>
 				<div
+					className="crayon-fill"
 					style={{
 						position: "absolute",
 						inset: "0 auto 0 0",
