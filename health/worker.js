@@ -1,6 +1,6 @@
 // health.tomzhe.ng. the pages and the api are built and hosted by the tomzhe-ng
 // pages project; this worker gives them their own host with short paths, and sends
-// the old tomzhe.ng/health links here. ORIGIN is the pages host to read from.
+// the old tomzhe.ng/health links here. it also runs the health sync. ORIGIN is the pages host to read from.
 const HOST = 'health.tomzhe.ng';
 const MAIN = 'https://tomzhe.ng';
 const API = 'https://tomzhe-ng.pages.dev';
@@ -44,5 +44,16 @@ export default {
     // pages marks branch builds as noindex. that is about the build host, not this one.
     response.headers.delete('x-robots-tag');
     return response;
+  },
+
+  // the sync runs on the pages project, which holds the whoop, withings and
+  // openrouter keys. throwing marks the run as failed in the cloudflare dashboard.
+  async scheduled() {
+    const response = await fetch(API + '/api/health/sync', { method: 'POST' });
+    if (!response.ok) throw new Error('health sync returned ' + response.status);
+    const { state, message, cycle, trend } = await response.json();
+    if (state !== 'ok') throw new Error('health sync failed: ' + message);
+    console.log({ synced: cycle?.start, days: trend.length });
+    if (message) throw new Error('health sync finished with ' + message);
   },
 };

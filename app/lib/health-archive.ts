@@ -307,14 +307,15 @@ export async function readLatestBodyMeasurement(
 
 export interface CopyCacheRow {
 	inputHash: string;
-	copy: Record<string, unknown>;
+	// null when the last sync could not write copy for its numbers
+	copy: Record<string, unknown> | null;
 	syncedAt: string;
 }
 
 export async function writeHealthCopyCache(
 	env: ArchiveEnv,
 	inputHash: string,
-	copy: Record<string, unknown>,
+	copy: Record<string, unknown> | null,
 ): Promise<void> {
 	const cfg = supaConfig(env);
 	if (!cfg) return;
@@ -329,7 +330,12 @@ export async function writeHealthCopyCache(
 				prefer: "resolution=merge-duplicates,return=minimal",
 			},
 			body: JSON.stringify([
-				{ id: 1, input_hash: inputHash, copy, synced_at: nowIso() },
+				{
+					id: 1,
+					input_hash: inputHash,
+					copy: copy ?? {},
+					synced_at: nowIso(),
+				},
 			]),
 		});
 		if (!r.ok && r.status !== 404) {
@@ -363,7 +369,7 @@ export async function readHealthCopyCache(
 		if (!row) return null;
 		return {
 			inputHash: row.input_hash,
-			copy: row.copy,
+			copy: row.input_hash ? row.copy : null,
 			syncedAt: row.synced_at,
 		};
 	} catch {

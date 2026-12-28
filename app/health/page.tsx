@@ -26,7 +26,7 @@ export default function HealthPage() {
 			/>
 			<Dashboard />
 			<div className="mt-16">
-				<SocialLinks sketch />
+				<SocialLinks />
 			</div>
 		</main>
 	);

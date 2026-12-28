@@ -21,6 +21,7 @@ export default function ThemeToggle() {
 		>
 			<span
 				aria-hidden
+				className="crayon-swatch"
 				style={{
 					display: "block",
 					width: 20,
@@ -33,6 +34,7 @@ export default function ThemeToggle() {
 			/>
 			<span
 				aria-hidden
+				className="crayon-swatch"
 				style={{
 					display: "block",
 					width: 20,

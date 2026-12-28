@@ -4,6 +4,8 @@
   "main": "worker.js",
   "compatibility_date": "2026-05-01",
   "vars": { "ORIGIN": "https://tomzhe-ng.pages.dev" },
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "observability": { "enabled": true },
   "routes": [
     { "pattern": "health.tomzhe.ng", "custom_domain": true },
     { "pattern": "tomzhe.ng/health*", "zone_name": "tomzhe.ng" }

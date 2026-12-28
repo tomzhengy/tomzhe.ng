@@ -277,4 +277,6 @@ and `line-height: 0.95`.
 
 the dashboard is served at health.tomzhe.ng by the worker in `health/`, which reads the built pages and the api from the `tomzhe-ng` pages project and redirects the old `/health` paths. deploy it with `bunx wrangler deploy -c health/wrangler.jsonc`.
 
-icons, drawings and crayon accents live in `app/components/sketch` and `app/globals.css`. redraw the art with `node scripts/draw-health.cjs`.
+the same worker syncs WHOOP and Withings every 15 minutes by calling `/api/health/sync`. each sync re-reads the last 25 WHOOP records of every kind and 90 days of weigh-ins, so late records are picked up. `scripts/sync-whoop.ts` and `scripts/sync-withings.ts` are only for filling longer gaps by hand.
+
+icons, drawings and crayon accents live in `app/components/sketch` and `app/globals.css`. redraw the art with `node scripts/draw-site.cjs`.

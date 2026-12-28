@@ -159,9 +159,9 @@ export async function computeAndCacheHealthPayload(
 
 		const [latestCycle, latestRecovery, latestSleep, latestWorkouts] =
 			await Promise.all([
-				whoopFetch(accessToken, "/cycle?limit=1"),
-				whoopFetch(accessToken, "/recovery?limit=1"),
-				whoopFetch(accessToken, "/activity/sleep?limit=1"),
+				whoopFetch(accessToken, "/cycle?limit=25"),
+				whoopFetch(accessToken, "/recovery?limit=25"),
+				whoopFetch(accessToken, "/activity/sleep?limit=25"),
 				whoopFetch(accessToken, "/activity/workout?limit=25"),
 			]);
 
@@ -170,11 +170,12 @@ export async function computeAndCacheHealthPayload(
 		const sleep = firstRecord(latestSleep);
 		const workouts = listRecords(latestWorkouts);
 
-		// side-effect: archive what we saw. failures are logged but don't block.
+		// side-effect: archive what we saw. a full page of each, so records whoop
+		// scores or edits late are caught without a separate backfill. failures are logged but don't block.
 		await upsertBatch(env, SOURCE, {
-			cycles: cycle ? [cycle] : [],
-			recoveries: recovery ? [recovery] : [],
-			sleeps: sleep ? [sleep] : [],
+			cycles: listRecords(latestCycle),
+			recoveries: listRecords(latestRecovery),
+			sleeps: listRecords(latestSleep),
 			workouts,
 		});
 
@@ -199,19 +200,26 @@ export async function computeAndCacheHealthPayload(
 		const summary = buildCopySummary({ cycle, recovery, sleep, trend });
 		const inputHash = await hashSummary(summary);
 		const cached = await readHealthCopyCache(env);
-		let copy: Record<string, unknown> | null;
-		if (cached && cached.inputHash === inputHash) {
+		let copy: Record<string, unknown> | null = null;
+		let copyError: string | undefined;
+		if (cached?.copy && cached.inputHash === inputHash) {
 			copy = cached.copy;
 		} else {
-			copy = await generateCopy(env, summary);
+			try {
+				copy = await generateCopy(env, summary);
+			} catch (err) {
+				copyError = `no summary copy: ${err instanceof Error ? err.message : String(err)}`;
+				console.warn(copyError);
+			}
 		}
-		if (copy) {
-			await writeHealthCopyCache(env, inputHash, copy);
-		}
+		// always record the sync. without copy this also clears the old text, so the
+		// page never shows sentences about numbers that have since changed.
+		await writeHealthCopyCache(env, copy ? inputHash : "", copy);
 
 		return {
 			state: "ok",
 			syncedAt: Date.now(),
+			message: copyError,
 			cycle,
 			recovery,
 			sleep,
@@ -427,14 +435,12 @@ function buildCopySummary(shaped: {
 	const sleepPerf =
 		(
 			shaped.sleep?.score as
-				| { sleep_performance_percentage?: number }
-				| undefined
+				{ sleep_performance_percentage?: number } | undefined
 		)?.sleep_performance_percentage ?? null;
 	const sleepEff =
 		(
 			shaped.sleep?.score as
-				| { sleep_efficiency_percentage?: number }
-				| undefined
+				{ sleep_efficiency_percentage?: number } | undefined
 		)?.sleep_efficiency_percentage ?? null;
 
 	return {
@@ -486,7 +492,7 @@ function substitutePlaceholders(
 async function generateCopy(
 	env: HealthEnv,
 	summary: Record<string, unknown>,
-): Promise<Record<string, unknown> | null> {
+): Promise<Record<string, unknown>> {
 	const model = env.OPENROUTER_MODEL || DEFAULT_MODEL;
 
 	const systemPrompt = [
@@ -505,51 +511,61 @@ async function generateCopy(
 
 	const userPrompt = `Today's WHOOP summary: ${JSON.stringify(summary)}. Return JSON matching: { "headline": string, "sub": string, "strainCopy": string, "sleepCopy": string, "journal": { "weekly": string, "watch": string, "checkIn": string } }`;
 
-	try {
-		const r = await fetch(OPENROUTER_URL, {
-			method: "POST",
-			headers: {
-				authorization: `Bearer ${env.OPENROUTER_API_KEY!}`,
-				"content-type": "application/json",
-			},
-			body: JSON.stringify({
-				model,
-				messages: [
-					{ role: "system", content: systemPrompt },
-					{ role: "user", content: userPrompt },
-				],
-				response_format: { type: "json_object" },
-				max_tokens: 500,
-				temperature: 0.85,
-			}),
-		});
-		if (!r.ok) return null;
-		const json = (await r.json()) as {
-			choices?: Array<{ message?: { content?: string } }>;
-		};
-		const content = json.choices?.[0]?.message?.content;
-		if (!content) return null;
-		const parsed = JSON.parse(content);
-		if (typeof parsed !== "object" || parsed === null) return null;
-
-		const obj = parsed as Record<string, unknown>;
-		const subFields = ["headline", "sub", "strainCopy", "sleepCopy"] as const;
-		for (const k of subFields) {
-			if (typeof obj[k] === "string") {
-				obj[k] = substitutePlaceholders(obj[k] as string, summary);
-			}
-		}
-		if (typeof obj.journal === "object" && obj.journal !== null) {
-			const j = obj.journal as Record<string, unknown>;
-			for (const k of Object.keys(j)) {
-				if (typeof j[k] === "string") {
-					j[k] = substitutePlaceholders(j[k] as string, summary);
-				}
-			}
-		}
-
-		return obj;
-	} catch {
-		return null;
+	const r = await fetch(OPENROUTER_URL, {
+		method: "POST",
+		headers: {
+			authorization: `Bearer ${env.OPENROUTER_API_KEY!}`,
+			"content-type": "application/json",
+		},
+		body: JSON.stringify({
+			model,
+			messages: [
+				{ role: "system", content: systemPrompt },
+				{ role: "user", content: userPrompt },
+			],
+			response_format: { type: "json_object" },
+			max_tokens: 500,
+			temperature: 0.85,
+		}),
+	});
+	const json = (await r.json().catch(() => ({}))) as {
+		error?: { message?: string };
+		choices?: Array<{ message?: { content?: string } }>;
+	};
+	if (!r.ok || json.error) {
+		const detail = json.error?.message ?? "no detail";
+		throw new Error(`openrouter ${r.status} for ${model}: ${detail}`);
 	}
+	const content = json.choices?.[0]?.message?.content;
+	if (!content) throw new Error(`empty reply from ${model}`);
+	const obj: unknown = JSON.parse(content);
+	if (!isCopy(obj)) throw new Error(`incomplete reply from ${model}`);
+
+	for (const k of ["headline", "sub", "strainCopy", "sleepCopy"]) {
+		if (typeof obj[k] === "string") {
+			obj[k] = substitutePlaceholders(obj[k], summary);
+		}
+	}
+	const journal = obj.journal as Record<string, unknown>;
+	for (const [k, text] of Object.entries(journal)) {
+		if (typeof text === "string") {
+			journal[k] = substitutePlaceholders(text, summary);
+		}
+	}
+	return obj;
+}
+
+// the page renders every one of these, so a reply that is missing a sentence, or
+// holds a bare number where a sentence belongs, is not usable.
+function isCopy(value: unknown): value is Record<string, unknown> {
+	const copy = value as Record<string, unknown> | null;
+	const journal = copy?.journal as Record<string, unknown> | undefined;
+	return [
+		copy?.sub,
+		copy?.strainCopy,
+		copy?.sleepCopy,
+		journal?.weekly,
+		journal?.watch,
+		journal?.checkIn,
+	].every((text) => typeof text === "string" && text.trim().includes(" "));
 }

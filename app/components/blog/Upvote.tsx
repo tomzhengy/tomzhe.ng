@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import SketchIcon from "@/app/components/sketch/SketchIcon";
 import { supabase } from "@/app/lib/supabase-client";
 import { useLastVisitor } from "@/app/components/sections/LastVisitorProvider";
 
@@ -136,21 +137,7 @@ export default function Upvote({ slug }: UpvoteProps) {
 				aria-label={hasUpvoted ? "Remove upvote" : "Upvote this post"}
 				title={hasUpvoted ? "Remove upvote" : "Upvote this post"}
 			>
-				<svg
-					aria-hidden="true"
-					xmlns="http://www.w3.org/2000/svg"
-					viewBox="0 0 24 24"
-					width="24"
-					height="24"
-					stroke="currentColor"
-					strokeWidth="2"
-					fill="none"
-					strokeLinecap="round"
-					strokeLinejoin="round"
-				>
-					<polyline points="17 11 12 6 7 11"></polyline>
-					<polyline points="17 18 12 13 7 18"></polyline>
-				</svg>
+				<SketchIcon name="upvote" size={24} />
 				<small
 					style={{
 						marginTop: "-6px",

@@ -1,8 +1,8 @@
-// the drawings for health.tomzhe.ng. run with: node scripts/draw-health.cjs
+// the drawings for tomzhe.ng and health.tomzhe.ng. run with: node scripts/draw-site.cjs
 const path = require('node:path');
 const { accents, draw, oval } = require('./crayon.cjs');
 
-// colors come from the health dashboard tokens in app/globals.css.
+// colors come from the tokens in app/globals.css.
 const light = { line: '#1f1e1d', ink: '#1f1e1d', white: '#faf8f2', clay: '#d97757', blush: '#f0b7a0', blue: '#2688a8', green: '#6f9a6a' };
 const dark = { ...light, line: '#f0eee6', white: '#f0eee6' };
 
@@ -42,5 +42,9 @@ const jobs = [
     [['', light], ['-dark', dark]].map(([tail, c]) => ({ name: name + tail, w: 250, h: 190, seed: 31 + i * 19, shapes: make(c) }))),
   accents.stroke,
   accents.button,
+  // link underlines wrap with the text, so they are backgrounds and need real colors
+  ...Object.entries({ clay: light.clay, ink: light.ink, paper: dark.line }).map(([name, color]) =>
+    ({ ...accents.stroke, name: `stroke-${name}`, shapes: [[accents.stroke.shapes[0][0], null, color, 5]] })),
+  { name: 'swatch', w: 24, h: 24, seed: 14, bend: 1.6, grain: 0.5, shapes: [['M4 4.4L20 3.6L20.4 20L3.8 20.4Z', '#000', '#000', 3]] },
 ];
 draw(path.join(__dirname, '../public/sketch'), jobs);

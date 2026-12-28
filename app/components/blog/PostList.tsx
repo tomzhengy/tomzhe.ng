@@ -20,7 +20,7 @@ export default function PostList({ posts }: PostListProps) {
 					</span>
 					<Link
 						href={`/thoughts/${post.slug}`}
-						className="hover:underline opacity-85 hover:opacity-100 transition-opacity"
+						className="crayon-link opacity-85 hover:opacity-100"
 					>
 						{post.title}
 					</Link>

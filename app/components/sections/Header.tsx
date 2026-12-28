@@ -22,18 +22,20 @@ export default function Header({
 			<div className="header-nav flex gap-6 text-lg">
 				<Link
 					href={`${base}/`}
-					className={`opacity-85 hover:opacity-100 transition-opacity ${currentPage === "home" ? "underline" : "hover:underline"}`}
+					aria-current={currentPage === "home" ? "page" : undefined}
+					className="crayon-link opacity-85 hover:opacity-100"
 				>
 					Tom Zheng
 				</Link>
 				<Link
 					href={`${base}/investing`}
-					className={`opacity-85 hover:opacity-100 transition-opacity ${currentPage === "investing" ? "underline" : "hover:underline"}`}
+					aria-current={currentPage === "investing" ? "page" : undefined}
+					className="crayon-link opacity-85 hover:opacity-100"
 				>
 					Investing
 				</Link>
 				<Tooltip text="coming soon!">
-					<span className="opacity-85 hover:opacity-100 transition-opacity hover:underline cursor-pointer">
+					<span className="crayon-link opacity-85 hover:opacity-100 cursor-pointer">
 						Thoughts
 					</span>
 				</Tooltip>

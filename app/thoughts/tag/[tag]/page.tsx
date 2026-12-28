@@ -43,7 +43,7 @@ export default async function TagPage({ params }: Props) {
 				<div className="mt-6">
 					<Link
 						href="/thoughts"
-						className="opacity-60 hover:opacity-100 hover:underline transition-opacity"
+						className="crayon-link opacity-60 hover:opacity-100"
 					>
 						&larr; All posts
 					</Link>

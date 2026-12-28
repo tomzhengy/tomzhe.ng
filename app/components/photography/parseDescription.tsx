@@ -19,7 +19,7 @@ export function Description({ text }: { text: string }): React.ReactNode {
 				href={url}
 				target="_blank"
 				rel="noopener noreferrer"
-				className="underline decoration-current/40 underline-offset-2 hover:decoration-current/80 transition-colors"
+				className="crayon-link"
 				onClick={(e) => e.stopPropagation()}
 			>
 				@{name}

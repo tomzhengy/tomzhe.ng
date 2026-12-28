@@ -1,5 +1,6 @@
 "use client";
 
+import SketchIcon from "@/app/components/sketch/SketchIcon";
 import { useState, useEffect, useCallback, useReducer, useRef } from "react";
 import { MosaicItem } from "../../types/photography";
 import DevToolbar from "./DevToolbar";
@@ -468,7 +469,7 @@ export default function MosaicGrid({
 									disabled={suggestionSent}
 								/>
 								<button
-									className="text-sm px-2 py-1 self-start border border-[var(--foreground)] cursor-pointer disabled:opacity-30 disabled:cursor-default"
+									className="crayon-button text-sm px-3 py-1.5 self-start text-[var(--background)] cursor-pointer disabled:opacity-30 disabled:cursor-default"
 									disabled={!suggestion.trim() || suggestionSent}
 									onClick={() => setShowContactPrompt(true)}
 								>
@@ -478,7 +479,7 @@ export default function MosaicGrid({
 							<p className="mt-4">
 								Images are shown in reverse chronological order, but you can{" "}
 								<button
-									className="underline cursor-pointer"
+									className="crayon-link is-drawn text-[var(--link-color)] cursor-pointer"
 									onClick={shufflePhotos}
 								>
 									shuffle
@@ -507,16 +508,7 @@ export default function MosaicGrid({
 					}}
 					aria-label="scroll to top"
 				>
-					<svg
-						width="14"
-						height="14"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						strokeWidth="2"
-					>
-						<path d="M12 19V5M5 12l7-7 7 7" />
-					</svg>
+					<SketchIcon name="arrowUp" size={16} />
 				</button>
 			</div>
 
@@ -592,7 +584,7 @@ export default function MosaicGrid({
 									skip
 								</button>
 								<button
-									className="text-sm px-3 py-1.5 border border-[var(--foreground)] cursor-pointer"
+									className="crayon-button text-sm px-3 py-1.5 text-[var(--background)] cursor-pointer"
 									onClick={() => submitSuggestion(contact.trim() || null)}
 								>
 									send

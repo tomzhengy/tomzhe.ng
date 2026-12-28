@@ -78,19 +78,32 @@ a,
 	color: var(--foreground);
 }
 
+/* links get a crayon line drawn under them, left to right, on hover */
+.crayon-link,
 .body-link,
 .prose a {
+	background: var(--crayon-line) 0 100% / 0 0.36em no-repeat;
+	padding-bottom: 0.16em;
+	text-decoration: none;
 	transition:
+		background-size 0.35s ease-out,
 		color var(--animation-theme-toggle) var(--transition-timing),
 		opacity var(--animation-theme-toggle) var(--transition-timing);
-	text-decoration: none;
 }
 
-.body-link:hover,
-.body-link:focus-visible,
-.prose a:hover,
-.prose a:focus-visible {
-	opacity: 0.8;
+.crayon-link:is(:hover, :focus-visible, [aria-current], .is-drawn),
+.body-link:is(:hover, :focus-visible),
+.prose a:is(:hover, :focus-visible) {
+	background-size: 100% 0.36em;
+}
+
+/* the line hangs below the text without moving it */
+.crayon-link {
+	margin-bottom: -0.16em;
+}
+
+.header-nav {
+	--crayon-line: var(--crayon-line-text);
 }
 
 /* Prevent double transitions on nested SVGs by removing their transitions */
@@ -302,11 +315,23 @@ button svg {
 }
 
 /* ---------- crayon accents ---------- */
-/* masks and drawings are rendered by scripts/draw-health.cjs */
+/* masks and drawings are rendered by scripts/draw-site.cjs */
 :root {
 	--crayon-stroke: image-set(
 		url("/sketch/stroke@2x.png") 2x,
 		url("/sketch/stroke@3x.png") 3x
+	);
+	--crayon-line: image-set(
+		url("/sketch/stroke-clay@2x.png") 2x,
+		url("/sketch/stroke-clay@3x.png") 3x
+	);
+	--crayon-line-text: image-set(
+		url("/sketch/stroke-paper@2x.png") 2x,
+		url("/sketch/stroke-paper@3x.png") 3x
+	);
+	--crayon-swatch: image-set(
+		url("/sketch/swatch@2x.png") 2x,
+		url("/sketch/swatch@3x.png") 3x
 	);
 	--crayon-button: image-set(
 		url("/sketch/button@2x.png") 2x,
@@ -322,6 +347,10 @@ button svg {
 	);
 }
 .light {
+	--crayon-line-text: image-set(
+		url("/sketch/stroke-ink@2x.png") 2x,
+		url("/sketch/stroke-ink@3x.png") 3x
+	);
 	--crayon-heart: image-set(
 		url("/sketch/heart@2x.png") 2x,
 		url("/sketch/heart@3x.png") 3x
@@ -330,6 +359,13 @@ button svg {
 		url("/sketch/tube@2x.png") 2x,
 		url("/sketch/tube@3x.png") 3x
 	);
+}
+.crayon-swatch {
+	mask: var(--crayon-swatch) center / 100% 100% no-repeat;
+}
+/* icons rock a little, like a page being redrawn */
+:is(a, button):is(:hover, :focus-visible) > .sketch-icon:not(.hp-syncing) {
+	animation: sketch-rock 0.45s steps(3);
 }
 .crayon-drawing {
 	max-width: 100%;
@@ -362,7 +398,7 @@ button svg {
 }
 .crayon-button::before {
 	z-index: -1;
-	background: var(--fg);
+	background: var(--foreground);
 }
 .crayon-underline {
 	position: relative;
@@ -382,6 +418,14 @@ button svg {
 .hp-syncing {
 	animation: hp-spin 0.9s linear infinite;
 }
+@keyframes sketch-rock {
+	33% {
+		transform: rotate(-7deg);
+	}
+	66% {
+		transform: rotate(6deg);
+	}
+}
 @keyframes crayon-line {
 	from {
 		clip-path: inset(0 100% 0 0);
@@ -392,8 +436,14 @@ button svg {
 }
 @media (prefers-reduced-motion: reduce) {
 	.crayon-underline::after,
-	.hp-syncing {
+	.hp-syncing,
+	:is(a, button):is(:hover, :focus-visible) > .sketch-icon:not(.hp-syncing) {
 		animation: none;
+	}
+	.crayon-link,
+	.body-link,
+	.prose a {
+		transition: none;
 	}
 }
 

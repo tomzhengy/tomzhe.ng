@@ -26,7 +26,7 @@ export default function BiomarkersPage() {
 				<BiomarkersDashboard />
 			</Suspense>
 			<div className="mt-16">
-				<SocialLinks sketch />
+				<SocialLinks />
 			</div>
 		</main>
 	);
